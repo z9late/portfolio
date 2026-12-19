@@ -2,6 +2,7 @@ import { motion, useInView } from "framer-motion";
 import { ArrowRight, Menu, X } from "lucide-react";
 import { useRef, useState } from "react";
 import { PROFILE } from "@/data/portfolio";
+import { SkyboundHeroBg } from "@/components/ui/skybound-hero-bg";
 
 /* ---------------- WordsPullUp ---------------- */
 interface WordsPullUpProps {
@@ -128,18 +129,11 @@ export const PrismaHero = () => {
           }}
         />
 
-        {/* Background video — full luminosity matching reference */}
-        <video
-          autoPlay
-          loop
-          muted
-          playsInline
-          className="absolute inset-0 h-full w-full object-cover"
-          src="https://d8j0ntlcm91z4.cloudfront.net/user_38xzZboKViGWJOttwIXH07lWA1P/hf_20260405_170732_8a9ccda6-5cff-4628-b164-059c500a2b41.mp4"
-        />
+        {/* Animated Skybound Caboose hero scene */}
+        <SkyboundHeroBg />
 
         {/* Film grain noise overlay */}
-        <div className="noise-overlay pointer-events-none absolute inset-0 opacity-[0.7] mix-blend-overlay" />
+        <div className="noise-overlay pointer-events-none absolute inset-0 opacity-[0.42] mix-blend-overlay" />
 
         {/* Subtle editorial gradient overlay matching PrismaHero */}
         <div className="pointer-events-none absolute inset-0 bg-gradient-to-b from-black/30 via-transparent to-black/60" />
