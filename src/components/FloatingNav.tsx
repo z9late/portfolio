@@ -16,8 +16,20 @@ export const FloatingNav = () => {
   const [visible, setVisible] = useState(false);
 
   useEffect(() => {
+    const hero = document.getElementById("top");
+    if (hero && typeof IntersectionObserver !== "undefined") {
+      const observer = new IntersectionObserver(
+        ([entry]) => {
+          setVisible(!entry.isIntersecting);
+        },
+        { threshold: 0.05 },
+      );
+      observer.observe(hero);
+      return () => observer.disconnect();
+    }
+
     const onScroll = () => {
-      setVisible(window.scrollY > window.innerHeight * 0.72);
+      setVisible(window.scrollY > window.innerHeight * 0.95);
     };
     onScroll();
     window.addEventListener("scroll", onScroll, { passive: true });
@@ -36,7 +48,7 @@ export const FloatingNav = () => {
         >
           <nav
             aria-label="Floating navigation"
-            className="flex items-center gap-1 rounded-full border border-[#E1E0CC]/15 bg-black/85 px-2.5 py-1.5 shadow-[0_12px_40px_rgba(0,0,0,0.65)] backdrop-blur-xl sm:gap-2 sm:px-3"
+            className="flex items-center gap-1 rounded-full border border-[#E1E0CC]/16 bg-black/92 px-2.5 py-1.5 shadow-[0_12px_40px_rgba(0,0,0,0.65)] sm:gap-2 sm:px-3"
           >
             <a
               href="#top"

@@ -4,7 +4,7 @@ import { WordsPullUpMultiStyle } from "@/components/ui/prisma-hero";
 
 export const StorySection = () => {
   return (
-    <section id="story" className="w-full bg-black px-4 py-20 sm:px-6 md:px-10 md:py-28">
+    <section id="story" className="w-full overflow-x-clip bg-black px-4 py-20 sm:px-6 md:px-10 md:py-28">
       <div className="mx-auto max-w-[1400px]">
         {/* Section Eyebrow */}
         <div className="mb-10 flex items-center justify-between border-b border-[#E1E0CC]/14 pb-4">
