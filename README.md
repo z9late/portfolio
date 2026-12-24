@@ -1,6 +1,6 @@
 # Abdulaziz Al-Fadhli
 
-A portfolio built as a dive in the Red Sea. A Jeddah tower house stands on the reef, every project has its own room behind a carved wooden window, and scrolling takes you from the surface to the sea floor with a sea turtle for a guide.
+A portfolio built as a scuba dive in the Red Sea. A Jeddah tower house stands on the reef, every project has its own room behind a carved wooden window, and scrolling takes you from the surface to the sea floor with a sea turtle for a guide.
 
 Live at https://portfolio-hurb.vercel.app
 

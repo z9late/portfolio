@@ -193,7 +193,7 @@ export default function App() {
           <section className="hero" data-stop>
             <div className="hero-copy">
               <h1><span>Abdulaziz</span> <span>Al-Fadhli</span></h1>
-              <p>Computer engineer in Jeddah who likes diving. I make websites, data systems, simulations and animated films. Every room down here is one of them.</p>
+              <p>Computer engineer in Jeddah who likes scuba diving. I make websites, data systems, simulations and animated films. Every room down here is one of them.</p>
               <div className="row">
                 <button className="btn" onClick={() => goTo(1)}>Dive in</button>
                 <button className="btn quiet" onClick={() => goTo("#contact")}>Contact me</button>
@@ -226,7 +226,7 @@ export default function App() {
               <h2>I build the whole thing, usually alone.</h2>
               <div>
                 <p>I studied computer engineering in Istanbul and now live in Jeddah. By day I turn paper and spreadsheets into live systems. The rest of the time I run an animation studio of one and build sites for local businesses.</p>
-                <p>I also like diving, so I put my work where I like to be: in the Red Sea, with the turtles.</p>
+                <p>I also like scuba diving, so I put my work where I like to be: in the Red Sea, with the turtles.</p>
                 <p>I work closely with AI tools and check what they give me. The numbers on this site come from the projects themselves.</p>
               </div>
             </div>
