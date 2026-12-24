@@ -1,9 +1,8 @@
 import { useEffect, useRef } from "react";
 import { PROJECTS, type Shot } from "../data";
 import { DEMOS } from "./demos";
-import { Scallop } from "./Scallop";
 
-export function ProjectPage({ index, onClose }: { index: number; onClose: () => void }) {
+export function ProjectPage({ index, leaving, onClose }: { index: number; leaving: boolean; onClose: () => void }) {
   const p = PROJECTS[index], next = PROJECTS[(index + 1) % PROJECTS.length];
   const box = useRef<HTMLDivElement>(null);
   const Demo = DEMOS[p.id];
@@ -16,9 +15,9 @@ export function ProjectPage({ index, onClose }: { index: number; onClose: () => 
     return () => { document.title = title; removeEventListener("keydown", key); };
   }, [p, onClose]);
   return (
-    <div ref={box} className="project" role="dialog" aria-modal="true" aria-label={p.title} tabIndex={-1} style={{ "--ground": p.ground, "--ink": p.ink, "--accent": p.accent } as React.CSSProperties}>
+    <div ref={box} className={`project ${leaving ? "leaving" : ""}`} role="dialog" aria-modal="true" aria-label={p.title} tabIndex={-1}>
       <div className="p-bar">
-        <button className="btn" onClick={onClose}>Back to the house</button>
+        <button className="btn" onClick={onClose}>Close</button>
       </div>
       <header className="p-head wrap">
         <h1>{p.title}</h1>
@@ -44,9 +43,8 @@ export function ProjectPage({ index, onClose }: { index: number; onClose: () => 
         <section><h2>Made with</h2><p>{p.stack.join(", ")}</p></section>
       </div>
 
-      <a className="p-next" href={`#/${next.id}`} style={{ "--ground": next.ground, "--ink": next.ink } as React.CSSProperties}>
-        <Scallop />
-        <span className="wrap"><small>Next room: {next.room.toLowerCase()}</small><b>{next.title}</b></span>
+      <a className="p-next" href={`#/${next.id}`}>
+        <span className="wrap"><small>Next project</small><b>{next.title}</b></span>
       </a>
     </div>
   );

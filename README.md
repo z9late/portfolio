@@ -1,25 +1,17 @@
-# Abdulaziz Al-Fadhli
+# Abdulaziz Al-Fadhli, portfolio
 
-A portfolio built as a scuba dive in the Red Sea. A Jeddah tower house stands on the reef, every project has its own room behind a carved wooden window, and scrolling takes you from the surface to the sea floor with a sea turtle for a guide.
+The page follows 122 sheets of paper, one for each SAP report in the first project. As you scroll, the same sheets sort themselves, become dashboards, and then build a picture of every other project.
 
-Live at https://portfolio-hurb.vercel.app
-
-## Run it
-
-```
+```bash
 npm install
-npm run dev
+npm run dev      # http://localhost:5173
+npm run build    # type check, then dist/
 ```
 
-`npm run build` type-checks and writes `dist/`.
+- `src/data.ts`: all project copy and its order on the page.
+- `src/sheets/sheets.ts`: the paper scene. `SCENES` holds one layout per stop, in page order, so a new project needs an entry there too.
+- `src/sheets/print.ts`: what is printed on the sheets. All dashboard figures are made up.
+- `src/App.tsx`: the page, the scroll position and project links (`#/reports`).
+- `src/ui/`: header, project page and the small live demos.
 
-## Where things are
-
-- `src/data.ts`: every word about the projects, the timeline and the links. Start here to change content.
-- `src/scene/house.ts`: the building, water colours, camera and light.
-- `src/scene/sea.ts`: turtles, diver, fish, coral, jellyfish, the surface and the boat.
-- `src/scene/rooms.ts`: the ten room interiors, in the same order as `PROJECTS`.
-- `src/ui/`: header, page transition, project pages and the small demos inside them.
-- `public/media/`: screenshots and film clips.
-
-Made with React, Three.js and Vite. All 3D is generated in code, with no model files. Visitors who prefer reduced motion get still scenes, and browsers without WebGL get a picture of the house.
+Without WebGL the page shows still pictures. With reduced motion the sheets change place without flying.

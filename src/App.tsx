@@ -1,67 +1,56 @@
-import { useCallback, useEffect, useRef, useState } from "react";
+import { useCallback, useEffect, useRef, useState, type ReactNode } from "react";
 import Lenis from "lenis";
-import type { House, HouseFrame } from "./scene/house";
+import type { Sheets } from "./sheets/sheets";
 import { LINKS, MORE, PROJECTS, TIMELINE } from "./data";
-import { Roshan } from "./ui/Roshan";
 import { ProjectPage } from "./ui/ProjectPage";
 import { Header } from "./ui/Header";
-import { Scallop } from "./ui/Scallop";
 
 const reduced = () => window.matchMedia("(prefers-reduced-motion: reduce)").matches;
 const fromHash = () => {
   const m = location.hash.match(/^#\/([\w-]+)$/);
   return m ? PROJECTS.findIndex((p) => p.id === m[1]) : -1;
 };
-
-type Scene = "loading" | "ready" | "none";
+/** Where a project's button sits. The first project is told in three steps, and its button is on the last. */
+const stopOf = (project: number) => project + 3;
 
 export default function App() {
   const canvas = useRef<HTMLCanvasElement>(null);
-  const root = useRef<HTMLDivElement>(null);
-  const house = useRef<House | null>(null);
+  const sheets = useRef<Sheets | null>(null);
   const lenis = useRef<Lenis | null>(null);
-  const [scene, setScene] = useState<Scene>("loading");
+  const [scene, setScene] = useState<"loading" | "ready" | "none">("loading");
   const [stop, setStop] = useState(0);
-  const [found, setFound] = useState<number[]>([]);
-  const gauge = useRef<HTMLElement>(null);
-  // `want` is what the address bar asks for, `shown` is what sits behind the shutters.
   const [want, setWant] = useState(fromHash);
+  // the page stays mounted while it slides away
   const [shown, setShown] = useState(want);
   const covered = useRef(want >= 0);
 
-  /* ---- scroll, scene and sky ---- */
+  /* ---- scroll drives the sheets ---- */
   useEffect(() => {
-    const still = reduced();
-    const el = root.current!;
-    const c = canvas.current!;
-    let raf = 0, dead = false, lastStop = -1, lastSky = "";
+    const still = reduced(), c = canvas.current!;
+    let raf = 0, dead = false, lastStop = -1, mids: number[] = [];
     if (!still) {
-      lenis.current = new Lenis({ autoRaf: false, lerp: 0.11 });
+      lenis.current = new Lenis({ autoRaf: false, lerp: 0.12 });
       if (covered.current) lenis.current.stop();
     }
-
-    let mids: number[] = [];
     const measure = () => {
-      const vh = innerHeight;
       mids = [...document.querySelectorAll<HTMLElement>("[data-stop]")].map((s) => {
-        const r = s.getBoundingClientRect(), top = r.top + scrollY;
-        return Math.max(0, top + r.height / 2 - vh / 2);
+        const r = s.getBoundingClientRect();
+        return Math.max(0, r.top + scrollY + r.height / 2 - innerHeight / 2);
       });
       mids[0] = 0;
-      mids[mids.length - 1] = Math.min(mids[mids.length - 1], document.documentElement.scrollHeight - vh);
-      house.current?.resize(c.clientWidth, c.clientHeight);
+      mids[mids.length - 1] = Math.min(mids[mids.length - 1], document.documentElement.scrollHeight - innerHeight);
+      sheets.current?.resize(c.clientWidth, c.clientHeight);
     };
     const position = () => {
-      const y = scrollY;
       let i = 0;
-      while (i < mids.length - 2 && y > mids[i + 1]) i++;
-      return i + Math.min(1, Math.max(0, (y - mids[i]) / Math.max(1, mids[i + 1] - mids[i])));
+      while (i < mids.length - 2 && scrollY > mids[i + 1]) i++;
+      return i + Math.min(1, Math.max(0, (scrollY - mids[i]) / Math.max(1, mids[i + 1] - mids[i])));
     };
     measure();
     const ro = new ResizeObserver(measure);
     ro.observe(document.body);
     addEventListener("resize", measure);
-    document.fonts?.ready.then(measure);
+    document.fonts.ready.then(measure);
 
     const about = document.getElementById("about")!;
     const loop = (ms: number) => {
@@ -71,60 +60,42 @@ export default function App() {
       const s = position(), n = Math.round(s);
       if (n !== lastStop) { lastStop = n; setStop(n); }
       const r = about.getBoundingClientRect();
-      const hidden = r.top <= 0 && r.bottom >= innerHeight;
-      if (house.current && !hidden && !covered.current) house.current.render(s, ms / 1000);
+      if (sheets.current && !covered.current && !(r.top <= 0 && r.bottom >= innerHeight)) sheets.current.render(s, ms / 1000);
     };
     raf = requestAnimationFrame(loop);
 
-    const onFrame = (f: HouseFrame) => {
-      const key = f.top + f.mid + f.bottom;
-      if (key !== lastSky) {
-        lastSky = key;
-        el.style.setProperty("--sea-1", f.top);
-        el.style.setProperty("--sea-2", f.mid);
-        el.style.setProperty("--sea-3", f.bottom);
-        el.style.setProperty("--night", f.night.toFixed(3));
-      }
-      el.style.setProperty("--line", `${Math.round(Math.max(-40, Math.min(innerHeight, f.line)))}px`);
-      el.dataset.depth = f.s > 3.5 ? "deep" : "shallow";
-      const m = `${Math.round(f.metres)} m`;
-      if (gauge.current && gauge.current.textContent !== m) gauge.current.textContent = m;
-    };
-    document.fonts.load("76px Rakkas", "عبدالعزيز").catch(() => {}).then(() => import("./scene/house")).then(({ House }) => {
+    // the prints use the site's typeface, so wait for it
+    Promise.all(["500", "650"].map((w) => document.fonts.load(`${w} 40px "Mona Sans Variable"`))).catch(() => {}).then(() => import("./sheets/sheets")).then(({ Sheets }) => {
       if (dead) return;
-      try {
-        house.current = new House(c, { onFrame, onTurtle: (i) => setFound((l) => (l.includes(i) ? l : [...l, i])), onReady: () => setScene("ready") }, still);
-        measure();
-        if (import.meta.env.DEV) (window as unknown as { house: House }).house = house.current;
-        house.current.render(position(), performance.now() / 1000);
-      } catch {
-        setScene("none");
-      }
+      sheets.current = new Sheets(c, still);
+      measure();
+      sheets.current.render(position(), performance.now() / 1000);
+      setScene("ready");
     }).catch(() => setScene("none"));
 
     const move = (e: PointerEvent) => {
-      if (e.pointerType !== "mouse") return;
-      const x = e.clientX / innerWidth, y = e.clientY / innerHeight;
-      house.current?.pointer(x * 2 - 1, y * 2 - 1);
-    };
-    const click = (e: MouseEvent) => {
-      if ((e.target as HTMLElement).closest("a,button,[data-solid]")) return;
-      const r = c.getBoundingClientRect();
-      house.current?.click((e.clientX - r.left) / r.width, (e.clientY - r.top) / r.height);
+      if (e.pointerType === "mouse") sheets.current?.pointer((e.clientX / innerWidth) * 2 - 1, (e.clientY / innerHeight) * 2 - 1);
     };
     addEventListener("pointermove", move, { passive: true });
-    addEventListener("click", click);
     return () => {
       dead = true;
       cancelAnimationFrame(raf);
       ro.disconnect();
       removeEventListener("resize", measure);
       removeEventListener("pointermove", move);
-      removeEventListener("click", click);
       lenis.current?.destroy();
-      house.current?.dispose();
-      house.current = null;
+      sheets.current?.dispose();
+      sheets.current = null;
     };
+  }, []);
+
+  const goTo = useCallback((sel: string | number, instant = false) => {
+    const el = typeof sel === "number" ? document.querySelectorAll<HTMLElement>("[data-stop]")[sel] : document.querySelector<HTMLElement>(sel);
+    if (!el) return;
+    const top = el.getBoundingClientRect().top + scrollY;
+    const y = typeof sel === "number" && sel > 0 ? top + el.offsetHeight / 2 - innerHeight / 2 : top;
+    if (lenis.current && !instant) lenis.current.scrollTo(y, { duration: Math.min(2.4, 0.9 + Math.abs(y - scrollY) / 7000), force: true });
+    else { lenis.current?.scrollTo(y, { immediate: true, force: true }); window.scrollTo(0, y); }
   }, []);
 
   /* ---- project pages live in the address bar ---- */
@@ -134,19 +105,25 @@ export default function App() {
     return () => removeEventListener("hashchange", f);
   }, []);
   useEffect(() => {
-    house.current?.enter(want >= 0);
-    if (want >= 0) lenis.current?.stop();
-    document.documentElement.classList.toggle("locked", want >= 0);
+    const open = want >= 0;
+    document.documentElement.classList.toggle("locked", open);
+    if (open) {
+      setShown(want);
+      lenis.current?.stop();
+      // once the page covers the screen, wait behind it at the same project
+      const id = setTimeout(() => { covered.current = true; goTo(stopOf(want), true); }, covered.current || reduced() ? 0 : 620);
+      return () => clearTimeout(id);
+    }
+    covered.current = false;
+    lenis.current?.start();
+    const id = setTimeout(() => setShown(-1), reduced() ? 0 : 520);
+    return () => clearTimeout(id);
+  }, [want, goTo]);
+  const last = useRef(want);
+  useEffect(() => {
+    if (want < 0 && last.current >= 0) document.querySelector<HTMLElement>(`[data-open="${PROJECTS[last.current].id}"]`)?.focus({ preventScroll: true });
+    last.current = want;
   }, [want]);
-
-  const goTo = useCallback((sel: string | number, instant = false) => {
-    const el = typeof sel === "number" ? document.querySelectorAll<HTMLElement>("[data-stop]")[sel] : document.querySelector<HTMLElement>(sel);
-    if (!el) return;
-    const top = el.getBoundingClientRect().top + scrollY;
-    const y = typeof sel === "number" && sel > 0 ? top + el.offsetHeight / 2 - innerHeight / 2 : top;
-    if (lenis.current && !instant) lenis.current.scrollTo(y, { duration: Math.min(2.6, 0.9 + Math.abs(y - scrollY) / 6000), force: true });
-    else { lenis.current?.scrollTo(y, { immediate: true, force: true }); window.scrollTo(0, y); }
-  }, []);
 
   const open = (id: string) => { location.hash = `#/${id}`; };
   const close = useCallback(() => {
@@ -154,79 +131,72 @@ export default function App() {
     setWant(-1);
   }, []);
 
-  /* arriving on a project link: wait in that room, so closing the page lands there */
-  useEffect(() => {
-    if (covered.current) goTo(fromHash() + 1, true);
-  }, [goTo]);
-
-  /** Called while the shutters are fully shut: swap what is behind them. */
-  const swap = useCallback(() => {
-    setShown(want);
-    covered.current = want >= 0;
-    if (want >= 0) goTo(want + 1, true);
-    else lenis.current?.start();
-  }, [want, goTo]);
-
-  /* give the keyboard back to the button that opened the page */
-  const wasShown = useRef(shown);
-  useEffect(() => {
-    if (shown < 0 && wasShown.current >= 0) document.querySelector<HTMLElement>(`#room-${PROJECTS[wasShown.current].id} button`)?.focus({ preventScroll: true });
-    wasShown.current = shown;
-  }, [shown]);
+  const step = (at: number, id: string, body: ReactNode, img?: string) => (
+    <section key={id} id={`work-${id}`} data-stop className="step">
+      <div className="pin">
+        <article className={`note ${stop === at ? "on" : ""}`}>
+          {scene === "none" && img && <img className="flat" src={img} alt="" loading="lazy" />}
+          {body}
+        </article>
+      </div>
+    </section>
+  );
+  const sap = PROJECTS[0];
 
   return (
-    <div ref={root} className="site" data-scene={scene} data-depth="shallow">
-      <a className="skip" href="#rooms" onClick={(e) => { e.preventDefault(); goTo(1); }}>Skip to projects</a>
-      <div className="behind" inert={shown >= 0}>
-        <div className="sky" aria-hidden="true">
-          <div className="stars" />
-          <div className="sun" />
-          <div className="sea" />
-        </div>
+    <div className="site" data-scene={scene}>
+      <a className="skip" href="#work" onClick={(e) => { e.preventDefault(); goTo(1); }}>Skip to projects</a>
+      <div className="behind" inert={want >= 0}>
         <canvas ref={canvas} className="stage" aria-hidden="true" />
-        {scene === "none" && <img className="stage poster" src="/house.jpg" alt="" />}
-
-        <Header stop={stop} goTo={goTo} gauge={gauge} />
-        <Found n={found.length} />
-
+        <Header stop={stop} goTo={goTo} />
         <main>
           <section className="hero" data-stop>
-            <div className="hero-copy">
-              <h1><span>Abdulaziz</span> <span>Al-Fadhli</span></h1>
-              <p>Computer engineer in Jeddah who likes scuba diving. I make websites, data systems, simulations and animated films. Every room down here is one of them.</p>
-              <div className="row">
-                <button className="btn" onClick={() => goTo(1)}>Dive in</button>
-                <button className="btn quiet" onClick={() => goTo("#contact")}>Contact me</button>
+            <div className="pin">
+              <div className="hero-copy">
+                <h1>Abdulaziz Al-Fadhli</h1>
+                <p>Computer engineer in Jeddah. I turn reports made by hand into live dashboards, and I build websites, simulations and tools.</p>
+                <div className="row">
+                  <button className="btn" onClick={() => goTo(1)}>See the work</button>
+                  <button className="btn quiet" onClick={() => goTo("#contact")}>Contact me</button>
+                </div>
               </div>
             </div>
           </section>
 
-          <div id="rooms">
-            {PROJECTS.map((p, i) => (
-              <section key={p.id} id={`room-${p.id}`} data-stop className={`room ${[0, 3, 4, 7, 8].includes(i) ? "left" : "right"}`} style={{ "--ground": p.ground, "--ink": p.ink, "--accent": p.accent } as React.CSSProperties}>
-                <div className="pin">
-                  <article className={`note ${stop === i + 1 ? "on" : ""}`} data-solid>
-                    <h2>{p.title}</h2>
-                    <p className="kind">{p.kind}</p>
-                    <p className="line">{p.line}</p>
-                    <p className="fact"><b>{p.facts[0][0]}</b> {p.facts[0][1]}</p>
-                    <div className="row">
-                      <button className="btn" onClick={() => open(p.id)} aria-label={`Open the ${p.title} project`}>Step inside</button>
-                      {p.links[0] && <a className="btn quiet" href={p.links[0].href} target="_blank" rel="noreferrer">{p.links[0].label}</a>}
-                    </div>
-                  </article>
-                </div>
-              </section>
-            ))}
+          <div id="work">
+            {step(1, "sap-1", <>
+              <h2>122 reports, made by hand</h2>
+              <p>Sales, warehousing, HR, production and finance at an industrial group each kept their own. Many were typed from paper or messages, every day.</p>
+              <p>I mapped every one of them.</p>
+            </>)}
+            {step(2, "sap-2", <>
+              <h2>All of HR on one page</h2>
+              <p>One finished page answers what used to take 12 or 13 separate reports, and each role sees only its own part.</p>
+              <p className="small">The figures shown are examples, not company data.</p>
+            </>)}
+            {step(3, "sap-3", <>
+              <h2>About 14 pages finished so far</h2>
+              <p>I build them with my manager. A typical page gathers 8 or 9 reports and reads SAP directly, so nobody types the numbers again.</p>
+              <p className="fact"><b>{sap.facts[2][0]}</b> {sap.facts[2][1]}</p>
+              <div className="row"><button className="btn" data-open={sap.id} onClick={() => open(sap.id)}>How it works</button></div>
+            </>)}
+            {PROJECTS.slice(1).map((p, i) => step(i + 4, p.id, <>
+              <h2>{p.title}</h2>
+              <p className="kind">{p.kind}</p>
+              <p>{p.line}</p>
+              <p className="fact"><b>{p.facts[0][0]}</b> {p.facts[0][1]}</p>
+              <div className="row">
+                <button className="btn" data-open={p.id} onClick={() => open(p.id)} aria-label={`Open the ${p.title} project`}>Open project</button>
+                {p.links[0] && <a className="btn quiet" href={p.links[0].href} target="_blank" rel="noreferrer">{p.links[0].label}</a>}
+              </div>
+            </>, p.shots[0]?.src))}
           </div>
 
-          <section id="about" data-stop className="about" data-solid>
-            <Scallop />
+          <section id="about" data-stop className="about">
             <div className="wrap about-top">
-              <h2>I build the whole thing, usually alone.</h2>
+              <h2>I build the whole thing, from the data to the screen.</h2>
               <div>
-                <p>I studied computer engineering in Istanbul and now live in Jeddah. By day I turn paper and spreadsheets into live systems. The rest of the time I run an animation studio of one and build sites for local businesses.</p>
-                <p>I also like scuba diving, so I put my work where I like to be: in the Red Sea, with the turtles.</p>
+                <p>I studied computer engineering in Istanbul and now live in Jeddah. By day I turn paper and spreadsheets into live systems. The rest of the time I build sites for local businesses, make tools and run a one-person animation studio.</p>
                 <p>I work closely with AI tools and check what they give me. The numbers on this site come from the projects themselves.</p>
               </div>
             </div>
@@ -244,39 +214,27 @@ export default function App() {
               <h2 className="more-h">Also built</h2>
               <ul className="more">
                 {MORE.map((m) => {
-                  const inner = <><span className="m-t">{m.title}</span><span className="m-w">{m.what}</span><span className="m-y">{m.year}</span></>;
+                  const inner = <><span className="m-t">{m.title}</span><span>{m.what}</span><span className="m-y">{m.year}</span></>;
                   return <li key={m.title}>{m.href ? <a href={m.href} target="_blank" rel="noreferrer">{inner}</a> : <div>{inner}</div>}</li>;
                 })}
               </ul>
             </div>
-            <Scallop flip />
           </section>
 
           <section id="contact" data-stop className="contact">
-            <div className="contact-copy">
-              <h2>The lights are on.</h2>
-              <p>If you have something that needs building, write to me.</p>
+            <div className="note on">
+              <h2>What should I build for you?</h2>
+              <p>Tell me what takes your team too long, and I'll write back.</p>
               <a className="mail" href={`mailto:${LINKS.email}`}>{LINKS.email.split("@")[0]}<wbr />@{LINKS.email.split("@")[1]}</a>
               <div className="row">
                 <a className="btn quiet" href={LINKS.github} target="_blank" rel="noreferrer">GitHub</a>
                 <a className="btn quiet" href={LINKS.linkedin} target="_blank" rel="noreferrer">LinkedIn</a>
-                <button className="btn quiet" onClick={() => goTo(0)}>Back to the surface</button>
               </div>
             </div>
           </section>
         </main>
       </div>
-
-      {shown >= 0 && <ProjectPage key={shown} index={shown} onClose={close} />}
-      <Roshan target={want} onShut={swap} instant={reduced()} />
+      {shown >= 0 && <ProjectPage key={shown} index={shown} leaving={want < 0} onClose={close} />}
     </div>
-  );
-}
-
-function Found({ n }: { n: number }) {
-  return (
-    <p key={n} className={`found ${n ? "on" : ""}`} role="status">
-      {n > 0 && (n === 10 ? "You found all ten little turtles" : `Little turtle found in ${n} of 10 rooms`)}
-    </p>
   );
 }
