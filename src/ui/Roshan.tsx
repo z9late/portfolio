@@ -2,10 +2,11 @@ import { useEffect, useRef, useState } from "react";
 
 /**
  * The page transition: four carved shutters fold shut over the screen,
- * the page behind them is swapped, then they fold open again.
+ * the page behind them is swapped, then they fold open again in a rush of bubbles.
  */
 export function Roshan({ target, onShut, instant }: { target: number; onShut: () => void; instant: boolean }) {
   const [phase, setPhase] = useState<"open" | "shut">("open");
+  const [run, setRun] = useState(0);
   const first = useRef(true);
   const shut = useRef(onShut);
   shut.current = onShut;
@@ -13,11 +14,13 @@ export function Roshan({ target, onShut, instant }: { target: number; onShut: ()
     if (first.current) { first.current = false; return; }
     if (instant) { shut.current(); return; }
     setPhase("shut");
+    setRun((n) => n + 1);
     const a = setTimeout(() => shut.current(), 640);
     const b = setTimeout(() => setPhase("open"), 780);
     return () => { clearTimeout(a); clearTimeout(b); };
   }, [target, instant]);
   return (
+    <>
     <div className={`roshan ${phase}`} aria-hidden="true">
       {[0, 1, 2, 3].map((i) => (
         <div key={i} className="leaf">
@@ -41,5 +44,7 @@ export function Roshan({ target, onShut, instant }: { target: number; onShut: ()
         </div>
       ))}
     </div>
+    {run > 0 && <div key={run} className="burst" aria-hidden="true">{[...Array(22)].map((_, i) => <i key={i} style={{ left: `${(i * 61.8) % 100}%`, width: 14 + ((i * 29) % 46), animationDelay: `${(i * 167) % 460}ms`, animationDuration: `${1100 + ((i * 211) % 600)}ms` }} />)}</div>}
+    </>
   );
 }

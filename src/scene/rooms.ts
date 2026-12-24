@@ -6,7 +6,7 @@ export interface Room {
   /** t = seconds, f = how open and in view the room is (0 to 1), k = local scroll through the room (-1 to 1). */
   tick?: (t: number, f: number, k: number) => void;
   light: { color: string; at: [number, number, number]; power: number };
-  cat: [number, number, number, number]; // x, y, z, facing
+  nook: [number, number, number, number]; // where the little turtle hides: x, y, z, facing
 }
 type Maker = () => Room;
 
@@ -129,7 +129,7 @@ const film: Maker = () => {
   return {
     group: g,
     light: { color: "#ffb56b", at: [0.2, 2.6, 0.3], power: 26 },
-    cat: [-0.9, 0.04, 1.35, 0.4],
+    nook: [-0.9, 0.04, 1.35, 0.4],
     tick(t, f) {
       cam.rotation.y = Math.sin(t * 0.5) * 0.25 + 0.3;
       heads.forEach((h, i) => (h.rotation.z = Math.sin(t * 0.6 + i * 2) * 0.03));
@@ -188,7 +188,7 @@ const records: Maker = () => {
   return {
     group: g,
     light: { color: "#ffdf9a", at: [0, 2.7, 0.6], power: 24 },
-    cat: [2.32, 0.82, 0.68, -0.5],
+    nook: [2.32, 0.82, 0.68, -0.5],
     tick(t, f, k) {
       const wave = lerp(-1, 15, clamp((k + 0.75) / 1.1)); // sweeps across as you scroll
       for (let i = 0; i < n; i++) {
@@ -275,7 +275,7 @@ const plantFloor: Maker = () => {
   return {
     group: g,
     light: { color: "#e8fbff", at: [0, 2.7, 0.5], power: 24 },
-    cat: [-2.45, 0.02, 1.95, 0.8],
+    nook: [-2.45, 0.02, 1.95, 0.8],
     tick(t, _f, k) {
       const grow = smooth((k + 0.25) / 0.5);
       ms.forEach((m, i) => {
@@ -342,7 +342,7 @@ const workshop: Maker = () => {
   return {
     group: g,
     light: { color: "#ffe0b0", at: [0.4, 2.8, 0.6], power: 24 },
-    cat: [-1.95, 0.02, 1.2, 0.7],
+    nook: [-1.95, 0.02, 1.2, 0.7],
     tick(t, f, k) {
       model.rotation.y = -0.5 + Math.sin(t * 0.25) * 0.35 + k * 0.5;
       const o = smooth(1 - Math.abs(k - 0.05) / 0.75) * f;
@@ -409,7 +409,7 @@ const wetRoom: Maker = () => {
   return {
     group: g,
     light: { color: "#fff6df", at: [0, 2.7, 0.6], power: 24 },
-    cat: [0.6, 0.02, 0.7, -0.4],
+    nook: [0.6, 0.02, 0.7, -0.4],
     tick(t, f) {
       curves.forEach((c, i) => {
         for (let j = 0; j < 6; j++) {
@@ -486,7 +486,7 @@ const shop: Maker = () => {
   return {
     group: g,
     light: { color: "#ffd9c0", at: [0, 2.7, 0.8], power: 26 },
-    cat: [-2.3, 0.53, 0.9, 0.6],
+    nook: [-2.3, 0.53, 0.9, 0.6],
     tick(t, _f, k) {
       hero.position.set(0.1, 0.6 + Math.sin(t * 1.1) * 0.05, 0.1);
       hero.rotation.set(0, t * 0.5 + k * 3, Math.sin(t * 0.8) * 0.05);
@@ -568,7 +568,7 @@ const trading: Maker = () => {
   return {
     group: g,
     light: { color: "#d8ffd9", at: [0, 2.7, 0.7], power: 20 },
-    cat: [2.55, 1.1, 0.6, -0.5],
+    nook: [2.55, 1.1, 0.6, -0.5],
     tick(t, f, k) {
       const head = clamp((k + 0.7) / 0.95) * (N + 3);
       bars.forEach((o, i) => { const s = clamp(head - i) * f; o.scale.y = Math.max(0.001, s); o.position.y = (1 - s) * 1.8 + (i === N - 1 ? Math.sin(t * 3) * 0.03 : 0); });
@@ -624,7 +624,7 @@ const gym: Maker = () => {
   return {
     group: g,
     light: { color: "#ffe6c2", at: [0, 2.8, 0.7], power: 24 },
-    cat: [0, 0.67, 0.8, 0.2],
+    nook: [0, 0.67, 0.8, 0.2],
     tick(t) {
       const u = (Math.sin(t * 1.5) + 1) / 2;
       bar.position.set(0, lerp(1.35, 2.05, smooth(u)), -0.05);
@@ -694,7 +694,7 @@ const wiring: Maker = () => {
   return {
     group: g,
     light: { color: "#fffbe0", at: [0, 2.7, 0.7], power: 22 },
-    cat: [2.4, 0.8, 0.35, -0.4],
+    nook: [2.4, 0.8, 0.35, -0.4],
     tick(t) {
       cards.forEach((c, i) => (c.rotation.z = Math.sin(t * 0.7 + i * 1.9) * 0.008));
       pulses.forEach((p) => { const u = (t * 0.3 + p.o) % 1; p.c.getPoint(u, p.m.position); p.m.scale.setScalar(Math.sin(u * Math.PI) + 0.001); });
@@ -756,7 +756,7 @@ const reading: Maker = () => {
   return {
     group: g,
     light: { color: "#ffd7a0", at: [0, 2.7, 0.8], power: 24 },
-    cat: [-2.12, 0.5, 0.6, 0.6],
+    nook: [-2.12, 0.5, 0.6, 0.6],
     tick(t) {
       const u = (t * 0.14) % 1;
       const out = u < 0.4 ? smooth(u / 0.4) : u > 0.8 ? 1 - smooth((u - 0.8) / 0.2) : 1;

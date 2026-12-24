@@ -1,6 +1,6 @@
 import { useCallback, useEffect, useRef, useState } from "react";
 import Lenis from "lenis";
-import type { House } from "./scene/house";
+import type { House, HouseFrame } from "./scene/house";
 import { LINKS, MORE, PROJECTS, TIMELINE } from "./data";
 import { Roshan } from "./ui/Roshan";
 import { ProjectPage } from "./ui/ProjectPage";
@@ -22,7 +22,8 @@ export default function App() {
   const lenis = useRef<Lenis | null>(null);
   const [scene, setScene] = useState<Scene>("loading");
   const [stop, setStop] = useState(0);
-  const [cats, setCats] = useState<number[]>([]);
+  const [found, setFound] = useState<number[]>([]);
+  const gauge = useRef<HTMLElement>(null);
   // `want` is what the address bar asks for, `shown` is what sits behind the shutters.
   const [want, setWant] = useState(fromHash);
   const [shown, setShown] = useState(want);
@@ -75,22 +76,24 @@ export default function App() {
     };
     raf = requestAnimationFrame(loop);
 
-    const onSky = (top: string, mid: string, bottom: string, night: number, s: number) => {
-      const key = top + mid + bottom;
+    const onFrame = (f: HouseFrame) => {
+      const key = f.top + f.mid + f.bottom;
       if (key !== lastSky) {
         lastSky = key;
-        el.style.setProperty("--sky-1", top);
-        el.style.setProperty("--sky-2", mid);
-        el.style.setProperty("--sky-3", bottom);
-        el.style.setProperty("--night", night.toFixed(3));
+        el.style.setProperty("--sea-1", f.top);
+        el.style.setProperty("--sea-2", f.mid);
+        el.style.setProperty("--sea-3", f.bottom);
+        el.style.setProperty("--night", f.night.toFixed(3));
       }
-      el.style.setProperty("--s", s.toFixed(3));
-      el.dataset.time = s > 6.5 ? "night" : "day";
+      el.style.setProperty("--line", `${Math.round(Math.max(-40, Math.min(innerHeight, f.line)))}px`);
+      el.dataset.depth = f.s > 3.5 ? "deep" : "shallow";
+      const m = `${Math.round(f.metres)} m`;
+      if (gauge.current && gauge.current.textContent !== m) gauge.current.textContent = m;
     };
     document.fonts.load("76px Rakkas", "عبدالعزيز").catch(() => {}).then(() => import("./scene/house")).then(({ House }) => {
       if (dead) return;
       try {
-        house.current = new House(c, { onSky, onCat: (i) => setCats((l) => (l.includes(i) ? l : [...l, i])), onReady: () => setScene("ready") }, still);
+        house.current = new House(c, { onFrame, onTurtle: (i) => setFound((l) => (l.includes(i) ? l : [...l, i])), onReady: () => setScene("ready") }, still);
         measure();
         if (import.meta.env.DEV) (window as unknown as { house: House }).house = house.current;
         house.current.render(position(), performance.now() / 1000);
@@ -172,26 +175,27 @@ export default function App() {
   }, [shown]);
 
   return (
-    <div ref={root} className="site" data-scene={scene} data-time="day">
+    <div ref={root} className="site" data-scene={scene} data-depth="shallow">
       <a className="skip" href="#rooms" onClick={(e) => { e.preventDefault(); goTo(1); }}>Skip to projects</a>
       <div className="behind" inert={shown >= 0}>
         <div className="sky" aria-hidden="true">
           <div className="stars" />
           <div className="sun" />
+          <div className="sea" />
         </div>
         <canvas ref={canvas} className="stage" aria-hidden="true" />
         {scene === "none" && <img className="stage poster" src="/house.jpg" alt="" />}
 
-        <Header stop={stop} goTo={goTo} />
-        <CatCount cats={cats.length} />
+        <Header stop={stop} goTo={goTo} gauge={gauge} />
+        <Found n={found.length} />
 
         <main>
           <section className="hero" data-stop>
             <div className="hero-copy">
               <h1><span>Abdulaziz</span> <span>Al-Fadhli</span></h1>
-              <p>Computer engineer in Jeddah. I make websites, data systems, simulations and animated films. Each room in this house is one of them.</p>
+              <p>Computer engineer in Jeddah who likes diving. I make websites, data systems, simulations and animated films. Every room down here is one of them.</p>
               <div className="row">
-                <button className="btn" onClick={() => goTo(1)}>Look inside</button>
+                <button className="btn" onClick={() => goTo(1)}>Dive in</button>
                 <button className="btn quiet" onClick={() => goTo("#contact")}>Contact me</button>
               </div>
             </div>
@@ -222,6 +226,7 @@ export default function App() {
               <h2>I build the whole thing, usually alone.</h2>
               <div>
                 <p>I studied computer engineering in Istanbul and now live in Jeddah. By day I turn paper and spreadsheets into live systems. The rest of the time I run an animation studio of one and build sites for local businesses.</p>
+                <p>I also like diving, so I put my work where I like to be: in the Red Sea, with the turtles.</p>
                 <p>I work closely with AI tools and check what they give me. The numbers on this site come from the projects themselves.</p>
               </div>
             </div>
@@ -255,7 +260,7 @@ export default function App() {
               <div className="row">
                 <a className="btn quiet" href={LINKS.github} target="_blank" rel="noreferrer">GitHub</a>
                 <a className="btn quiet" href={LINKS.linkedin} target="_blank" rel="noreferrer">LinkedIn</a>
-                <button className="btn quiet" onClick={() => goTo(0)}>Back to the roof</button>
+                <button className="btn quiet" onClick={() => goTo(0)}>Back to the surface</button>
               </div>
             </div>
           </section>
@@ -268,10 +273,10 @@ export default function App() {
   );
 }
 
-function CatCount({ cats }: { cats: number }) {
+function Found({ n }: { n: number }) {
   return (
-    <p className={`cats ${cats ? "on" : ""}`} role="status">
-      {cats > 0 && (cats === 10 ? "You found the cat in all ten rooms" : `Cat found in ${cats} of 10 rooms`)}
+    <p key={n} className={`found ${n ? "on" : ""}`} role="status">
+      {n > 0 && (n === 10 ? "You found all ten little turtles" : `Little turtle found in ${n} of 10 rooms`)}
     </p>
   );
 }

@@ -27,20 +27,74 @@ export const solid = new THREE.MeshStandardMaterial({ vertexColors: true, roughn
 /** Same paint for the outside of the house, which must not pick up the rooms' own light. */
 export const solidOut = new THREE.MeshStandardMaterial({ vertexColors: true, roughness: 0.85, side: THREE.DoubleSide });
 
-/** How strongly every room lights itself. Raised at night so all ten can glow without ten lamps. */
-export const selfLight = { value: 0.1 };
-const lit = new WeakSet<THREE.Material>();
-export function selfLit(root: THREE.Object3D) {
+/** Shared by every material that sits in the water. */
+export const sea = {
+  time: { value: 0 },
+  level: { value: 0 },
+  color: { value: new THREE.Color("#1795bd") },
+  sun: { value: 1 },
+  /** How strongly every room lights itself. Raised at depth so all ten can glow without ten lamps. */
+  self: { value: 0.1 },
+};
+const soaked = new WeakSet<THREE.Material>();
+const CAUSTIC = /* glsl */ `
+uniform float uTime, uLevel, uSun, uSelf;
+uniform vec3 uSeaColor;
+varying vec3 vSea;
+float caustic(vec2 uv) {
+  vec2 p = mod(uv * 6.28318, 6.28318) - 250.0, i = p;
+  float c = 1.0;
+  for (int n = 0; n < 4; n++) {
+    float t = (uTime * 0.45 + 23.0) * (1.0 - 3.5 / float(n + 1));
+    i = p + vec2(cos(t - i.x) + sin(t + i.y), sin(t - i.y) + cos(t + i.x));
+    c += 1.0 / length(vec2(p.x / (sin(i.x + t) / 0.005), p.y / (cos(i.y + t) / 0.005)));
+  }
+  c = 1.17 - pow(c / 4.0, 1.4);
+  return min(pow(abs(c), 8.0), 1.6);
+}`;
+/**
+ * Puts a material under water: rippling sunlight, colours that fade with depth, haze with distance.
+ * `self` lets it glow a little, `tint` applies the water colour, `light` scales the ripples.
+ */
+export function soak(m: THREE.Material, o: { self?: number; tint?: number; light?: number } = {}) {
+  if (!(m instanceof THREE.MeshStandardMaterial) || soaked.has(m)) return m;
+  soaked.add(m);
+  const { self = 0, tint = 1, light = 0.8 } = o, f = (n: number) => n.toFixed(3);
+  m.customProgramCacheKey = () => `sea${f(self)}${f(tint)}${f(light)}`;
+  m.onBeforeCompile = (sh) => {
+    Object.assign(sh.uniforms, { uTime: sea.time, uLevel: sea.level, uSun: sea.sun, uSelf: sea.self, uSeaColor: sea.color });
+    sh.vertexShader = sh.vertexShader.replace("#include <common>", "#include <common>\nvarying vec3 vSea;").replace(
+      "#include <project_vertex>",
+      `#include <project_vertex>
+      vec4 seaP = vec4(transformed, 1.0);
+      #ifdef USE_INSTANCING
+        seaP = instanceMatrix * seaP;
+      #endif
+      vSea = (modelMatrix * seaP).xyz;`,
+    );
+    sh.fragmentShader = sh.fragmentShader
+      .replace("#include <common>", "#include <common>\n" + CAUSTIC)
+      .replace(
+        "#include <emissivemap_fragment>",
+        `#include <emissivemap_fragment>
+        float under = smoothstep(0.12, -0.12, vSea.y - uLevel), depth = max(0.0, uLevel - vSea.y);
+        float ripple = caustic(vec2(vSea.x + vSea.z * 0.5, vSea.z * 0.9 - vSea.y * 0.8) * 0.15) * uSun * exp(-depth * 0.06);
+        totalEmissiveRadiance += diffuseColor.rgb * (uSelf * ${f(self)} + ripple * under * ${f(light)});`,
+      )
+      .replace(
+        "#include <tonemapping_fragment>",
+        `gl_FragColor.rgb = mix(gl_FragColor.rgb, gl_FragColor.rgb * exp(-depth * vec3(0.036, 0.009, 0.003)) + uSeaColor * 0.05, under * ${f(tint)});
+        gl_FragColor.rgb = mix(gl_FragColor.rgb, uSeaColor, under * smoothstep(-3.0, -44.0, vSea.z) * 0.9 * ${f(tint)});
+        #include <tonemapping_fragment>`,
+      );
+  };
+  return m;
+}
+/** Everything inside a room: lit by its own lamps, with only a hint of the sea. */
+export function soakRoom(root: THREE.Object3D) {
   root.traverse((o) => {
     const m = (o as THREE.Mesh).material as THREE.Material | undefined;
-    if (!(m instanceof THREE.MeshStandardMaterial) || lit.has(m)) return;
-    lit.add(m);
-    m.onBeforeCompile = (sh) => {
-      sh.uniforms.uSelf = selfLight;
-      sh.fragmentShader = sh.fragmentShader
-        .replace("#include <common>", "#include <common>\nuniform float uSelf;")
-        .replace("#include <emissivemap_fragment>", "#include <emissivemap_fragment>\ntotalEmissiveRadiance += diffuseColor.rgb * uSelf;");
-    };
+    if (m) soak(m, { self: 1, tint: 0, light: 0.22 });
   });
 }
 
@@ -127,9 +181,9 @@ export class Batch {
   torus(rad: number, tube: number, color: THREE.ColorRepresentation, x = 0, y = 0, z = 0, r?: V3) {
     return this.push(new THREE.TorusGeometry(rad, tube, 8, 28), color, [x, y, z], r);
   }
-  tube(pts: V3[], rad: number, color: THREE.ColorRepresentation, seg = 24) {
+  tube(pts: V3[], rad: number, color: THREE.ColorRepresentation, seg = 24, sides = 6) {
     const c = new THREE.CatmullRomCurve3(pts.map((p) => new THREE.Vector3(...p)));
-    return this.push(new THREE.TubeGeometry(c, seg, rad, 8), color, [0, 0, 0]);
+    return this.push(new THREE.TubeGeometry(c, seg, rad, sides), color, [0, 0, 0]);
   }
   geo(g: THREE.BufferGeometry, color: THREE.ColorRepresentation, p: V3 = [0, 0, 0], r?: V3) {
     return this.push(g, color, p, r);

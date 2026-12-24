@@ -1,5 +1,6 @@
 import * as THREE from "three";
-import { Batch, PITCH, RD, RH, SLAB, canvasTex, clamp, easeOutBack, glow, lerp, mesh, rng, selfLight, selfLit, smooth, solidOut } from "./kit";
+import { Batch, PITCH, RD, RH, SLAB, canvasTex, clamp, easeOutBack, glow, lerp, mesh, rng, sea, smooth, soak, soakRoom, solidOut } from "./kit";
+import { garden, makeBoat, makeBubbles, makeDiver, makeGrass, makeJellies, makeRays, makeSchools, makeShore, makeSurface, makeTurtle, pinnacle, type Turtle } from "./sea";
 import { ROOMS, type Room } from "./rooms";
 
 const F = Math.PI / 2;
@@ -8,31 +9,33 @@ const HW = 6.85; // half the width of the house
 const FRONT = RD / 2; // the plane the windows sit on
 const GROUND = 4.6;
 const TOP = GROUND + SLAB + 5 * PITCH;
+/** The waterline: the roof is dry, everything else is a dive. */
+const LEVEL = TOP - 0.17;
 /** Order the camera visits the rooms: side to side, then one floor down. */
 const SIDE = [-1, 1, 1, -1, -1, 1, 1, -1, -1, 1];
 export const STOPS = 13; // hero, ten rooms, about, contact
 const roomY = (i: number) => GROUND + SLAB + (4 - Math.floor(i / 2)) * PITCH;
 
-/* ---------------------------------------------------------- sky, by stop */
-const SKY: [number, string, string, string, string, number, string, number][] = [
+/* ---------------------------------------------------------- water, by stop */
+const WATER: [number, string, string, string, string, number, string, number][] = [
   // stop, top, middle, bottom, sun colour, sun power, fill colour, fill power
-  [0, "#2fa7c4", "#8fd6d2", "#ffcf9a", "#ffc999", 3.0, "#d8f4ff", 1.5],
-  [3, "#2b9fd2", "#7fd0ea", "#dcf4ee", "#fff1da", 3.2, "#dcf3ff", 1.7],
-  [5, "#3d9cc4", "#a9dcd6", "#ffe0a6", "#ffe3b4", 3.0, "#fff0dc", 1.6],
-  [6, "#3d8fb5", "#f7b267", "#f4845f", "#ffb469", 2.8, "#ffe0c4", 1.4],
-  [7, "#33276f", "#8f2f6c", "#e2704f", "#ff8e64", 1.7, "#c79ad8", 1.1],
-  [8, "#201a5c", "#5a2a78", "#c2557a", "#e07aa0", 1.1, "#9a86dc", 0.95],
-  [10, "#0e1440", "#27306e", "#5c4a8c", "#8ea2ff", 0.9, "#6f80d8", 0.8],
-  [12, "#080c2c", "#141c52", "#3a3474", "#93a6ff", 0.8, "#6474cc", 0.75],
+  [0, "#5fdedb", "#35c4d0", "#22a3c6", "#fff0d2", 3.0, "#d2fbff", 1.6],
+  [2, "#58d8d9", "#2fb7cd", "#1f98c1", "#f4fbe4", 2.8, "#c4f6ff", 1.55],
+  [3, "#4bcdd6", "#2aa9c8", "#1a89b8", "#e6fbf0", 2.6, "#b6f0ff", 1.5],
+  [4, "#2090bd", "#106496", "#0b4b80", "#cdf4ff", 2.2, "#9fdcff", 1.35],
+  [6, "#136b9f", "#0b4a7e", "#073663", "#a9e2ff", 1.6, "#7fc0f0", 1.15],
+  [8, "#0b4778", "#073259", "#042245", "#8ccaff", 1.15, "#6aa4e0", 0.95],
+  [10, "#08305c", "#052247", "#031533", "#86b4ff", 0.95, "#5f8ed4", 0.85],
+  [12, "#0a3a68", "#05244c", "#031430", "#a9c4ff", 0.95, "#86aeea", 1.05],
 ];
-const skyC = SKY.map((k) => [k[1], k[2], k[3], k[4], k[6]].map((c) => new THREE.Color(c)));
+const seaC = WATER.map((k) => [k[1], k[2], k[3], k[4], k[6]].map((c) => new THREE.Color(c)));
 const out = Array.from({ length: 5 }, () => new THREE.Color());
-function sky(s: number) {
+function water(s: number) {
   let i = 0;
-  while (i < SKY.length - 2 && s > SKY[i + 1][0]) i++;
-  const u = clamp((s - SKY[i][0]) / (SKY[i + 1][0] - SKY[i][0]));
-  out.forEach((c, j) => c.copy(skyC[i][j]).lerp(skyC[i + 1][j], u));
-  return { c: out, sun: lerp(SKY[i][5], SKY[i + 1][5], u), fill: lerp(SKY[i][7], SKY[i + 1][7], u) };
+  while (i < WATER.length - 2 && s > WATER[i + 1][0]) i++;
+  const u = clamp((s - WATER[i][0]) / (WATER[i + 1][0] - WATER[i][0]));
+  out.forEach((c, j) => c.copy(seaC[i][j]).lerp(seaC[i + 1][j], u));
+  return { c: out, sun: lerp(WATER[i][5], WATER[i + 1][5], u), fill: lerp(WATER[i][7], WATER[i + 1][7], u) };
 }
 
 /* ---------------------------------------------------------- textures */
@@ -105,42 +108,20 @@ function shutter(base: string, dark: string, light: string) {
 }
 
 /* ---------------------------------------------------------- bits and pieces */
-function makeCat() {
-  const g = new THREE.Group(), b = new Batch();
-  const c = "#2a1c2c";
-  b.soft(0.24, 0.3, 0.3, c, 0, 0, 0, 0.11).ball(0.135, c, 0, 0.39, 0.06).ball(0.07, "#fff3e2", 0, 0.17, 0.12);
-  for (const s of [-1, 1]) b.geo(new THREE.ConeGeometry(0.055, 0.12, 4), c, [s * 0.078, 0.53, 0.05], [0, 0, -s * 0.2]).ball(0.045, "#fff3e2", s * 0.07, 0.03, 0.15);
-  b.build(g, solidOut);
-  const eyes = new THREE.Group();
-  for (const s of [-1, 1]) eyes.add(mesh(new THREE.SphereGeometry(0.025, 8, 8), glow("#ffe04a", 1.3), s * 0.05, 0.41, 0.18, false));
-  const tail = new THREE.Group(), tb = new Batch();
-  tb.tube([[0, 0, 0], [0.12, 0.02, -0.08], [0.22, 0.12, -0.06], [0.2, 0.3, -0.02]], 0.035, c, 14).ball(0.036, "#fff3e2", 0.2, 0.31, -0.02);
-  tb.build(tail, solidOut);
-  tail.position.set(0, 0.06, -0.12);
-  const hit = mesh(new THREE.SphereGeometry(0.42, 8, 6), new THREE.MeshBasicMaterial({ visible: false }), 0, 0.3, 0, false);
-  g.add(eyes, tail, hit);
-  return { g, tail, eyes, hit, hop: 0 };
+/** The hatchling hiding in every room. */
+function makeHatchling() {
+  const g = new THREE.Group(), turtle = makeTurtle();
+  turtle.g.scale.setScalar(0.92);
+  const hit = mesh(new THREE.SphereGeometry(0.5, 8, 6), new THREE.MeshBasicMaterial({ visible: false }), 0, 0, 0, false);
+  turtle.g.rotation.order = "YXZ";
+  g.add(turtle.g, hit);
+  return { g, turtle, hit, hop: 0 };
 }
 
-function palm(b: Batch, x: number, z: number, h: number, seed: number) {
-  const r = rng(seed), lean = (r() - 0.5) * 1.4;
-  b.tube([[x, 0, z], [x + lean * 0.3, h * 0.5, z], [x + lean, h, z]], 0.17, "#a8744c", 14);
-  for (let i = 1; i < h * 2.4; i++) { const u = i / (h * 2.4); b.torus(0.175, 0.035, "#8a5a3a", x + lean * u * u, u * h, z, [F, 0, 0]); }
-  for (let i = 0; i < 13; i++) {
-    const g = new THREE.PlaneGeometry(0.62, 2.7, 2, 9), p = g.attributes.position;
-    for (let k = 0; k < p.count; k++) {
-      const u = (p.getY(k) + 1.35) / 2.7, w = p.getX(k) * Math.sin(Math.PI * Math.min(1, u * 0.9 + 0.1));
-      p.setXYZ(k, w, Math.sin(u * 2.3) * 0.75 - u * u * 0.9 - Math.abs(w) * 0.5, u * 2.6);
-    }
-    g.computeVertexNormals();
-    b.geo(g, i % 3 ? "#2f8a56" : "#49a566", [x + lean, h, z], [(r() - 0.5) * 0.5, (i / 13) * Math.PI * 2, 0]);
-  }
-  for (let i = 0; i < 5; i++) b.ball(0.12, "#c25a1f", x + lean + Math.cos(i * 1.3) * 0.24, h - 0.3 - (i % 2) * 0.1, z + Math.sin(i * 1.3) * 0.24, 8);
-}
-
+export interface HouseFrame { top: string; mid: string; bottom: string; night: number; line: number; metres: number; s: number }
 export interface HouseEvents {
-  onSky(top: string, mid: string, bottom: string, night: number, s: number): void;
-  onCat(room: number): void;
+  onFrame(f: HouseFrame): void;
+  onTurtle(room: number): void;
   onReady(): void;
 }
 
@@ -154,15 +135,28 @@ export class House {
   private doorLight = new THREE.PointLight("#ffb14a", 0, 16, 1.6);
   private floors: THREE.Group[] = [];
   private roof = new THREE.Group();
-  private rooms: (Room & { y: number; x: number; open: number; leaves: [THREE.Group, THREE.Group][]; cat: Room["cat"] })[] = [];
-  private cats: ReturnType<typeof makeCat>[] = [];
+  private rooms: (Room & { y: number; x: number; open: number; leaves: [THREE.Group, THREE.Group][] })[] = [];
+  private babies: ReturnType<typeof makeHatchling>[] = [];
   private woods: THREE.MeshStandardMaterial[] = [];
-  private bulbs!: THREE.InstancedMesh;
-  private skyline = new THREE.MeshBasicMaterial({ color: "#fff" });
-  private skylineFar = new THREE.MeshBasicMaterial({ color: "#fff" });
-  private windowsFar = new THREE.MeshBasicMaterial({ color: "#ffcf7a", transparent: true, opacity: 0, toneMapped: false });
+  private reef = new THREE.MeshBasicMaterial({ color: "#fff" });
+  private reefFar = new THREE.MeshBasicMaterial({ color: "#fff" });
+  /** Everything at the waterline turns with the camera so the line stays level. */
+  private line = new THREE.Group();
+  private surface = makeSurface();
+  private boat = makeBoat();
+  private shore = makeShore();
+  private rays = makeRays(LEVEL);
+  private bubbles = makeBubbles(LEVEL);
+  private schools = makeSchools(LEVEL);
+  private jellies = makeJellies();
+  private guide = makeTurtle();
+  private guideAt = { x: 0, y: 0, vx: 0.2, vy: 0, on: false };
+  private others: { t: Turtle; y: number; r: number; o: number; v: number }[] = [];
+  private diver = makeDiver();
+  private diverAt = { x: 0, y: 0, vx: 0.2, vy: 0, on: false };
+  private mouth = new THREE.Vector3();
   private clouds: THREE.Group[] = [];
-  private cloudMat = new THREE.MeshLambertMaterial({ color: "#ffffff", emissive: "#ffffff", emissiveIntensity: 0.35 });
+  private cloudMat = new THREE.MeshLambertMaterial({ color: "#ffffff", emissive: "#ffd9b8", emissiveIntensity: 0.4 });
   private birds: { g: THREE.Group; l: THREE.Object3D; r: THREE.Object3D; o: number }[] = [];
   private cloths: THREE.Object3D[] = [];
   private w = 1;
@@ -177,6 +171,8 @@ export class House {
   private slow = 0;
   private dpr: number;
   private last = 0;
+  private dusk = new THREE.Color("#3b3f86");
+  private stroke = 0;
   private dolly = 0;
   private dollyTo = 0;
 
@@ -205,13 +201,16 @@ export class House {
     this.doorLight.position.set(0, 2.6, 8.5);
     scene.add(this.sun, this.sun.target, this.fill, ...this.lamps, this.doorLight);
 
-    const wall = new THREE.MeshStandardMaterial({ map: stone(), roughness: 0.95 });
+    sea.level.value = LEVEL;
+    soak(solidOut);
+    const wall = soak(new THREE.MeshStandardMaterial({ map: stone(), roughness: 0.95 }));
     this.woods = [
       shutter("#13877d", "#073c3b", "#4cc3b0"),
       shutter("#a4572a", "#4a1f10", "#e39a55"),
       shutter("#2a6fae", "#10305c", "#74b4e4"),
       shutter("#4a8a3c", "#1c4420", "#9ccb68"),
     ];
+    this.woods.forEach((w) => soak(w));
     const trim = [["#13877d", "#0b5c57", "#4cc3b0"], ["#a4572a", "#6d3216", "#e39a55"], ["#2a6fae", "#17457a", "#74b4e4"], ["#4a8a3c", "#2b5c28", "#9ccb68"]];
 
     /* floors */
@@ -278,18 +277,26 @@ export class House {
           return [a, c] as [THREE.Group, THREE.Group];
         });
         const room = ROOMS[i]();
-        selfLit(room.group);
+        soakRoom(room.group);
         room.group.position.set(x, 0, 0);
         room.group.visible = false;
-        const cat = makeCat();
-        cat.g.position.set(room.cat[0], room.cat[1], room.cat[2]);
-        cat.g.rotation.y = room.cat[3];
-        cat.hit.userData.room = i;
-        room.group.add(cat.g);
-        this.cats[i] = cat;
+        const baby = makeHatchling();
+        baby.g.position.set(room.nook[0], room.nook[1] + 0.42, room.nook[2]);
+        baby.hit.userData.room = i;
+        room.group.add(baby.g);
+        this.babies[i] = baby;
         g.add(room.group);
         this.rooms[i] = { ...room, x, y: roomY(i), open: 0, leaves };
+        // coral takes hold on the cornice and the sill, thicker the deeper you go
+        const lush = 1 + (4 - f) * 0.12;
+        garden(b, x + s * 2.55, 3.46, z + 0.2, 0.5 * lush, i * 7 + 3, 3, 0.5);
+        if (f < 4) garden(b, x - s * 2.3, 3.46, z + 0.2, 0.4 * lush, i * 7 + 5, 2, 0.4);
       });
+      for (const s of [-1, 1]) {
+        garden(b, s * (HW + 0.02), -0.3, FRONT + 0.4, 0.62 + (4 - f) * 0.07, f * 13 + s + 20, 4, 0.35);
+        if (f < 4) garden(b, s * (HW + 0.1), 0.72, -0.2, 0.6, f * 17 + s + 50, 3, 0.8);
+      }
+      if (f < 4) garden(b, 0, -0.3, FRONT + 0.42, 0.42 + (4 - f) * 0.05, f * 5 + 71, 3, 0.3);
       b.build(g, solidOut);
       this.floors.push(g);
       scene.add(g);
@@ -353,6 +360,7 @@ export class House {
     g.add(mesh(new THREE.BoxGeometry(1.7, 0.42, 0.05), new THREE.MeshBasicMaterial({ map: plate }), 0, 4.24, FRONT + 0.38, false));
     // door lanterns
     this.lanterns = glow("#ffc46a", 0.9);
+    for (const [x, k] of [[-6.6, 1], [6.6, 2], [-1.95, 3], [2.0, 4]]) garden(b, x, 0, FRONT + 1.5, 0.85, k * 19, 4, 0.7);
     for (const s of [-1, 1]) {
       b.box(0.06, 0.06, 0.5, "#4a1f10", s * 1.75, 3.35, FRONT + 0.55).cyl(0.03, 0.14, 0.14, "#4a1f10", s * 1.75, 3.14, FRONT + 0.75, undefined, 6).cyl(0.14, 0.08, 0.06, "#4a1f10", s * 1.75, 2.74, FRONT + 0.75, undefined, 6);
       g.add(mesh(new THREE.CylinderGeometry(0.12, 0.12, 0.34, 6), this.lanterns, s * 1.75, 2.97, FRONT + 0.75, false));
@@ -389,10 +397,15 @@ export class House {
     b.box(3.2, 0.04, 1.9, "#d8223a", -1.6, 0.4, 0.5).box(2.8, 0.05, 1.5, "#ffc23c", -1.6, 0.4, 0.5).box(2.5, 0.06, 1.2, "#d8223a", -1.6, 0.4, 0.5);
     for (let i = 0; i < 4; i++) b.soft(0.72, 0.5, 0.3, ["#13877d", "#ffc23c", "#e2543a", "#2a6fae"][i], -2.8 + i * 0.8, 0.45, -0.3, 0.12, [-0.2, 0, 0]);
     b.cyl(0.4, 0.4, 0.05, "#ffc65c", -1.5, 0.62, 0.7).cyl(0.06, 0.1, 0.24, "#e2543a", -1.5, 0.67, 0.7);
-    // laundry
+    // spare tanks along the wall, a lifebuoy on the kiosk
+    for (let i = 0; i < 6; i++) b.geo(new THREE.CapsuleGeometry(0.17, 0.75, 5, 14), i % 3 ? "#ffd23e" : "#ff6a3c", [0.2 + i * 0.42, 1.0, 0.2]).cyl(0.05, 0.05, 0.14, "#dfe7ea", 0.2 + i * 0.42, 1.5, 0.2);
+    b.torus(0.42, 0.13, "#ff6a3c", 5.35, 2.1, 0.66);
+    // drying line
     b.cyl(0.05, 0.05, 2.7, "#7a4528", -4.0, 0.4, -1.8).cyl(0.05, 0.05, 2.7, "#7a4528", 1.4, 0.4, -1.8).tube([[-4, 3, -1.8], [-1.3, 2.75, -1.8], [1.4, 3, -1.8]], 0.015, "#fff");
-    ["#ff7a59", "#ffffff", "#2a9fb0", "#ffc23c", "#e2547a"].forEach((c, i) => {
-      const w = 0.72 + (i % 2) * 0.24, m = mesh(new THREE.PlaneGeometry(w, 1.25, 1, 1).translate(0, -0.62, 0), new THREE.MeshStandardMaterial({ color: c, side: THREE.DoubleSide, roughness: 0.95 }), -3.2 + i * 0.98, 2.84 - (i > 0 && i < 4 ? 0.07 : 0), -1.8);
+    const suit = new THREE.Shape();
+    [[-0.12, 0], [-0.5, -0.5], [-0.38, -0.6], [-0.21, -0.36], [-0.21, -0.78], [-0.25, -1.45], [-0.06, -1.45], [0, -0.86], [0.06, -1.45], [0.25, -1.45], [0.21, -0.78], [0.21, -0.36], [0.38, -0.6], [0.5, -0.5], [0.12, 0]].forEach(([x, y], k) => (k ? suit.lineTo(x, y) : suit.moveTo(x, y)));
+    ["#ff6a3c", "#1c2d3f", "#ffffff", "#0f8f86", "#ffc23c"].forEach((c, i) => {
+      const w = 0.72 + (i % 2) * 0.24, m = mesh(i === 1 || i === 3 ? new THREE.ShapeGeometry(suit) : new THREE.PlaneGeometry(w, 1.0, 1, 1).translate(0, -0.5, 0), new THREE.MeshStandardMaterial({ color: c, side: THREE.DoubleSide, roughness: 0.95 }), -3.2 + i * 0.98, 2.84 - (i > 0 && i < 4 ? 0.07 : 0), -1.8);
       g.add(m);
       this.cloths.push(m);
     });
@@ -402,72 +415,54 @@ export class House {
   }
 
   private buildAround() {
-    const b = new Batch();
-    const { scene } = this;
-    // street
-    const ground = canvasTex(512, 512, (c) => {
-      const gr = c.createRadialGradient(256, 256, 60, 256, 256, 256);
-      gr.addColorStop(0, "rgba(240,196,150,1)"); gr.addColorStop(0.6, "rgba(232,180,136,1)"); gr.addColorStop(1, "rgba(232,180,136,0)");
+    const { scene } = this, b = new Batch();
+    // the sea floor
+    const sand = canvasTex(512, 512, (c) => {
+      const gr = c.createRadialGradient(256, 256, 90, 256, 256, 256);
+      gr.addColorStop(0, "rgba(246,214,160,1)"); gr.addColorStop(0.55, "rgba(236,200,146,1)"); gr.addColorStop(1, "rgba(236,200,146,0)");
       c.fillStyle = gr; c.fillRect(0, 0, 512, 512);
     });
-    const gm = mesh(new THREE.PlaneGeometry(92, 60), new THREE.MeshStandardMaterial({ map: ground, transparent: true, roughness: 1 }), 0, 0, 2, false);
-    gm.rotation.x = -F;
-    gm.receiveShadow = true;
-    scene.add(gm);
+    const dune = new THREE.PlaneGeometry(100, 64, 90, 56).rotateX(-F), dp = dune.attributes.position;
+    for (let i = 0; i < dp.count; i++) { const x = dp.getX(i), z = dp.getZ(i); dp.setY(i, Math.sin(x * 0.3 + Math.sin(z * 0.24) * 2) * 0.16 * clamp((Math.abs(x) - 5) / 6) + Math.sin(z * 2.2 + Math.sin(x * 0.5) * 1.6) * 0.045 - 0.06); }
+    dune.computeVertexNormals();
+    const floor = mesh(dune, soak(new THREE.MeshStandardMaterial({ map: sand, transparent: true, roughness: 1 }), { light: 1.1 }), 0, 0, 2, false);
+    floor.receiveShadow = true;
+    scene.add(floor);
     const r = rng(41);
-    for (let i = 0; i < 46; i++) b.soft(0.9 + r() * 0.8, 0.05, 0.6 + r() * 0.4, ["#f0cdb0", "#dca682", "#f7dcc0"][i % 3], -14 + r() * 28, 0, 4.2 + r() * 8, 0.02, [0, r() * 0.3, 0]);
-    palm(b, -13, 2.4, 7.6, 3); palm(b, 13, 1.0, 8.8, 8); palm(b, 16, 4.2, 6.2, 12); palm(b, -16.2, -1, 6.4, 19);
+    for (let i = 0; i < 26; i++) b.soft(0.9 + r() * 0.8, 0.07, 0.6 + r() * 0.4, ["#f0cdb0", "#dca682", "#f7dcc0"][i % 3], -5 + r() * 10, -0.02, 4.2 + r() * 6, 0.02, [0, r() * 0.3, 0]);
+    // coral towers close by
+    pinnacle(b, -12.6, 0.5, 5.4, 1.9, "#e0a088", 3, true);
+    pinnacle(b, 12.8, -0.5, 6.4, 2.1, "#d9929c", 8, true);
+    pinnacle(b, -17.5, -3, 8.2, 2.6, "#cf93ab", 12, true);
+    pinnacle(b, 18, -3.5, 7, 2.5, "#e0a088", 19, true);
+    for (let i = 0; i < 9; i++) garden(b, (i % 2 ? 1 : -1) * (8.6 + r() * 7), 0, 2 + r() * 4.5, 0.8 + r() * 0.5, 100 + i, 3, 0.8);
+    // starfish
+    for (let i = 0; i < 9; i++) { const x = (r() - 0.5) * 24, z = 5.5 + r() * 4, a0 = r() * 6; for (let k = 0; k < 5; k++) { const a = a0 + (k / 5) * 6.283; b.geo(new THREE.CapsuleGeometry(0.06, 0.24, 3, 6).rotateZ(F), i % 2 ? "#ff6a3c" : "#ffd23e", [x + Math.cos(a) * 0.15, 0.1, z + Math.sin(a) * 0.15], [0, -a, 0]); } }
     b.build(scene, solidOut);
-    // the rest of the old town, as two layers of silhouette
-    const layer = (z: number, seed: number, mat: THREE.Material, maxH: number, span: number) => {
-      const q = rng(seed), boxes: THREE.Matrix4[] = [], wins: THREE.Matrix4[] = [];
-      let x = -span;
-      const add = (list: THREE.Matrix4[], px: number, py: number, w: number, h: number, dz = 0) => list.push(new THREE.Matrix4().compose(new THREE.Vector3(px, py + h / 2, z + dz), new THREE.Quaternion(), new THREE.Vector3(w, h, 1)));
-      while (x < span) {
-        const w = 5 + q() * 6, h = maxH * (0.35 + q() * 0.65), cx = x + w / 2;
-        add(boxes, cx, 0, w, h);
-        for (let k = 0; k < w / 1.1; k++) add(boxes, x + 0.5 + k * 1.1, h, 0.55, 0.6);
-        const cols = Math.floor(w / 2.4);
-        for (let c = 0; c < cols; c++) for (let f = 0; f < h / 3 - 1; f++) { const wx = x + (c + 0.5) * (w / cols); add(boxes, wx, f * 3 + 1, 1.5, 2.1, 0.5); if (q() > 0.45) add(wins, wx, f * 3 + 1.5, 0.9, 1.1, 1.08); }
-        if (q() > 0.78) { add(boxes, cx, h, 1.5, 7); add(boxes, cx, h + 5, 2.2, 0.5); add(boxes, cx, h + 7, 0.9, 1.6); add(boxes, cx, h + 8.6, 0.2, 1.4); }
-        x += w + q() * 0.6;
-      }
-      for (const [list, m] of [[boxes, mat], [wins, this.windowsFar]] as const) {
-        const im = new THREE.InstancedMesh(new THREE.BoxGeometry(1, 1, 1), m, list.length);
-        list.forEach((mm, i) => im.setMatrixAt(i, mm));
-        im.frustumCulled = false;
-        scene.add(im);
-      }
-    };
-    layer(-22, 7, this.skyline, 7, 60);
-    layer(-40, 21, this.skylineFar, 9, 90);
-    // bulbs strung from the house to the palms
-    const pts: THREE.Vector3[] = [];
-    for (const [a, z] of [[[-6.9, 5.0, 3], [-13, 5.4, 3.2]], [[6.9, 5.0, 3], [13, 5.6, 2.2]], [[-6.9, 5.1, 3.2], [6.9, 5.1, 3.2]]]) {
-      const n = Math.round(Math.abs(z[0] - a[0]) * 1.5);
-      const line = [0, 0.5, 1].map((u) => [lerp(a[0], z[0], u), lerp(a[1], z[1], u) - (u === 0.5 ? 0.75 : 0), lerp(a[2], z[2], u) + (u === 0.5 ? 0.6 : 0)] as [number, number, number]);
-      const lb = new Batch();
-      lb.tube(line, 0.012, "#4a1f10", 24);
-      lb.build(scene, solidOut);
-      const c = new THREE.CatmullRomCurve3(line.map((p) => new THREE.Vector3(...p)));
-      for (let i = 1; i < n; i++) pts.push(c.getPoint(i / n).add(new THREE.Vector3(0, -0.09, 0)));
+    // reef further out, two flat layers in the haze
+    for (const [mat, z, n, seed, h] of [[this.reef, -20, 9, 5, 7], [this.reefFar, -38, 11, 23, 11]] as const) {
+      const q = rng(seed), rb = new Batch();
+      for (let i = 0; i < n; i++) pinnacle(rb, (i / (n - 1) - 0.5) * (z === -20 ? 92 : 150) + (q() - 0.5) * 6, z, h * (0.45 + q() * 0.8), 2.4 + q() * 2.6, "#fff", seed * 10 + i);
+      rb.build(scene, mat);
     }
-    this.bulbs = new THREE.InstancedMesh(new THREE.SphereGeometry(0.085, 10, 8), new THREE.MeshBasicMaterial({ toneMapped: false }), pts.length);
-    const m4 = new THREE.Matrix4(), cols = ["#ffcf6a", "#ff8f5a", "#ffe9b0"].map((c) => new THREE.Color(c));
-    pts.forEach((p, i) => { this.bulbs.setMatrixAt(i, m4.makeTranslation(p.x, p.y, p.z)); this.bulbs.setColorAt(i, cols[i % 3]); });
-    scene.add(this.bulbs);
+    scene.add(makeGrass(), this.rays.g, this.bubbles.g, this.schools.group, this.jellies.g);
+
+    // the waterline
+    this.line.add(this.surface.mesh, this.boat.g, this.shore.g);
+    scene.add(this.line);
+    [["y", 16.9, 14.5, 0.4, 0.085, 2.6], ["y", 8.8, 15.5, 2.9, -0.07, 3.2]].forEach((k) => { const t = makeTurtle(); t.g.scale.setScalar(k[5] as number); scene.add(t.g); this.others.push({ t, y: k[1] as number, r: k[2] as number, o: k[3] as number, v: k[4] as number }); });
+    scene.add(this.guide.g, this.diver.g);
     // clouds
     const q = rng(15);
-    for (const [x, y, z, s] of [[-22, 27, -14, 1.5], [17, 24, -16, 1.8], [-14, 17.5, -10, 0.9], [20, 14, -12, 1.2], [-30, 13, -18, 1.6], [2, 32, -20, 1.7]]) {
+    for (const [x, y, z, s] of [[17, 33, -18, 1.4], [-34, 37, -22, 1.2]]) {
       const g = new THREE.Group();
       for (let i = 0; i < 8; i++) { const e = mesh(new THREE.SphereGeometry(1, 18, 12), this.cloudMat, (i - 3.5) * 0.95, (q() - 0.3) * 0.6, q() * 0.8, false); const k = 0.7 + Math.sin(((i + 0.5) / 8) * Math.PI) * 1.0; e.scale.set(k * 1.2, k * 0.72, k); g.add(e); }
       g.position.set(x, y, z);
-      g.scale.setScalar(s);
       g.userData = { x, s };
       this.clouds.push(g);
       scene.add(g);
     }
-    // pigeons
+    // gulls
     const wing = new THREE.PlaneGeometry(0.5, 0.26).rotateX(-F).translate(0.25, 0, 0), body = new THREE.SphereGeometry(0.12, 8, 6).scale(0.8, 0.8, 2);
     const wm = new THREE.MeshStandardMaterial({ color: "#ffffff", side: THREE.DoubleSide, emissive: "#fff", emissiveIntensity: 0.15 });
     for (let i = 0; i < 9; i++) {
@@ -489,7 +484,7 @@ export class House {
   /* ------------------------------------------------------ camera */
   private pose(i: number) {
     const a = this.w / this.h, tall = a < 0.95;
-    if (i === 0) return tall ? { x: 0, y: 19.3, z: 0, H: 15.5 / a, yaw: 0.34, pitch: 0.1, ox: 0, oy: -0.17 } : { x: 0, y: 18.4, z: 0, H: Math.max(20, 32 / a), yaw: 0.46, pitch: 0.03, ox: 0.215, oy: 0.03 };
+    if (i === 0) return tall ? { x: 0, y: 20.4, z: 0, H: 15.5 / a, yaw: 0.34, pitch: 0.0, ox: 0, oy: -0.19 } : { x: 0, y: 19.6, z: 0, H: Math.max(20, 32 / a), yaw: 0.46, pitch: 0.0, ox: 0.215, oy: 0.03 };
     if (i <= 10) {
       const k = i - 1, s = SIDE[k];
       return tall
@@ -512,7 +507,100 @@ export class House {
     const tx = m("x"), ty = m("y"), tz = m("z");
     this.cam.position.set(tx + Math.sin(yaw) * Math.cos(pitch) * d, Math.max(0.6, ty + Math.sin(pitch) * d), tz + Math.cos(yaw) * Math.cos(pitch) * d);
     this.cam.lookAt(tx, ty, tz);
+    this.view = { yaw, H, d, e, i };
     this.cam.setViewOffset(this.w, this.h, -m("ox") * this.w * (1 - this.dolly), -m("oy") * this.h * (1 - this.dolly * 0.6), this.w, this.h);
+  }
+
+  private view = { yaw: 0, H: 6, d: 12, e: 0, i: 0 };
+  private v1 = new THREE.Vector3();
+  private v2 = new THREE.Vector3();
+  private v3 = new THREE.Vector3();
+  private look = new THREE.Matrix4();
+  private qt = new THREE.Quaternion();
+
+  /** Turn the waterline to face the camera and set down what floats on it. */
+  private float(s: number, t: number, night: number) {
+    const { yaw } = this.view, c = this.cam.position, near = lerp(8.5, 3.3, smooth(s)) + smooth((s - 11) / 1) * 5.2;
+    this.line.rotation.y = yaw;
+    const cz = c.x * Math.sin(yaw) + c.z * Math.cos(yaw), cx = c.x * Math.cos(yaw) - c.z * Math.sin(yaw);
+    // how high something at depth z must sit to look level with the front edge
+    const at = (z: number) => c.y + ((LEVEL - c.y) * (cz - z)) / Math.max(1, cz - near);
+    this.surface.mesh.position.set(0, LEVEL, near);
+    const show = s < 1.6 || s > 10.6;
+    this.boat.g.visible = this.shore.g.visible = show;
+    this.surface.mesh.visible = s < 2.4 || s > 10.6;
+    const tall = this.w / this.h < 0.95;
+    const bz = near - 2.4;
+    this.boat.g.position.set((tall ? -5.6 : -11.6) - smooth((1.6 - Math.abs(s - 1)) * 0.7) * (s < 6 ? smooth(s) * 13 : 0) + Math.sin(t * 0.2) * 0.4, at(bz) - 0.3 + Math.sin(t * 1.1) * 0.09, bz);
+    this.boat.g.rotation.set(Math.sin(t * 0.9) * 0.04, -0.35, Math.sin(t * 1.1 + 0.6) * 0.035);
+    this.boat.g.scale.setScalar(tall ? 0.8 : 1);
+    this.boat.lamp.color.set("#ffcf7a").multiplyScalar(0.8 + night);
+    this.shore.g.position.set(cx * 0.4, at(-34) - 0.25, -34);
+    this.shore.g.scale.setScalar(1.25);
+    this.shore.jet.scale.y = 1 + Math.sin(t * 2.3) * 0.025;
+    // where the front edge falls on the screen, for the page behind the canvas
+    this.v1.set(cx, LEVEL, near).applyAxisAngle(this.v2.set(0, 1, 0), yaw).project(this.cam);
+    return ((1 - this.v1.y) / 2) * this.h;
+  }
+
+  /** Fish and jellyfish swim around the words, never behind them. */
+  private part = (v: THREE.Vector3, pad: number) => {
+    const { i, e } = this.view, stop = e < 0.5 ? i : i + 1, hold = smooth(Math.abs(e - 0.5) * 2.4);
+    if (this.w / this.h < 0.95 || hold < 0.01) return;
+    const room = stop > 0 && stop < 11, cx = room ? (SIDE[stop - 1] < 0 ? 0.18 : 0.82) : 0.2, rx = (room ? 0.2 : 0.27) + pad, ry = (room ? 0.29 : 0.36) + pad;
+    const p = this.v3.copy(v).project(this.cam), x = (p.x + 1) / 2, y = (1 - p.y) / 2;
+    const qx = (x - cx) / rx, qy = (y - 0.51) / ry, r = Math.pow(qx ** 4 + qy ** 4, 0.25);
+    if (r >= 1 || r < 0.001) return;
+    const push = ((1 + 0.32 * (1 - r)) / r - 1) * hold;
+    p.x += qx * push * rx * 2;
+    p.y -= qy * push * ry * 2;
+    v.copy(p.unproject(this.cam));
+  };
+
+  /** Screen spots where the guide turtle and the diver wait at each stop: x, y, size against the frame height. */
+  private rest(i: number, who: 0 | 1): [number, number, number] {
+    const a = this.w / this.h, tall = a < 0.95;
+    if (tall) {
+      if (i === 0) return who ? [0.12, 0.3, 0.09] : [0.34, 0.42, 0.44 * a];
+      if (i > 10) return who ? [0.13, 0.3, 0.07] : [0.8, 0.33, 0.3 * a];
+      return who ? [SIDE[i - 1] < 0 ? -0.3 : 1.3, 0.5, 0.1] : [SIDE[i - 1] < 0 ? 0.2 : 0.8, 0.455, 0.24 * a];
+    }
+    if (i === 0) return who ? [0.075, 0.86, 0.15] : [0.415, 0.8, 0.27];
+    if (i > 10) return who ? [0.1, 0.87, 0.13] : [0.46, 0.76, 0.21];
+    const left = SIDE[i - 1] < 0;
+    return who ? [left ? 0.24 : 0.78, 0.885, 0.13] : [left ? 0.2 : 0.8, 0.17, 0.15];
+  }
+
+  /** Fly something along the path between two stops, in screen space, always in front of the house. */
+  private lead(o: THREE.Object3D, m: { x: number; y: number; vx: number; vy: number; on: boolean }, who: 0 | 1, s: number, t: number, dt: number) {
+    const i = clamp(Math.floor(s), 0, 11), A = this.rest(i, who), B = this.rest(Math.min(12, i + 1), who);
+    let e = clamp((s - i - (who ? 0.24 : 0.16)) / 0.62);
+    e = this.still ? Math.round(e) : e * e * (3 - 2 * e);
+    const arc = Math.sin(e * Math.PI), same = Math.abs(A[0] - B[0]) < 0.2 ? 1 : 0;
+    const x = lerp(A[0], B[0], e) + same * arc * (0.5 - A[0]) * 0.9 + Math.sin(t * 0.31 + who * 2) * 0.012;
+    const y = lerp(A[1], B[1], e) + arc * (who ? -0.16 : 0.3) + (same ? Math.sin(e * Math.PI * 2) * 0.12 : 0) + Math.sin(t * 0.62 + who) * 0.012;
+    const size = lerp(A[2], B[2], e) * this.view.H * (1 + arc * 0.22);
+    if (!m.on) { m.x = x; m.y = y; m.on = true; }
+    const k = 1 - Math.exp(-dt * 4.5), a = this.w / this.h;
+    const ux = ((x - m.x) * a) / Math.max(dt, 0.008), uy = (m.y - y) / Math.max(dt, 0.008);
+    m.x = x; m.y = y;
+    m.vx += (clamp(ux, -2, 2) - m.vx) * k; m.vy += (clamp(uy, -2, 2) - m.vy) * k;
+    // turn the screen spot into a place in the water
+    const near = this.v1.set(x * 2 - 1, 1 - y * 2, 0.5).unproject(this.cam).sub(this.cam.position).normalize();
+    const fwd = this.v2.set(0, 0, -1).applyQuaternion(this.cam.quaternion), dist = this.view.d * (s < 0.5 || s > 11 ? 0.7 : 0.72);
+    o.position.copy(this.cam.position).addScaledVector(near, dist / near.dot(fwd));
+    o.position.y = Math.min(o.position.y, LEVEL - size * 0.2);
+    // face where it is going; at rest, look towards the house
+    const right = this.v1.set(1, 0, 0).applyQuaternion(this.cam.quaternion), back = fwd.negate(), rest = x < 0.5 ? 0.16 : -0.16;
+    const dir = this.v3.copy(right).multiplyScalar(m.vx + rest).addScaledVector(back, who ? 0.02 : 0.05);
+    dir.y += m.vy * 0.8 + (who ? 0 : 0.01);
+    dir.normalize();
+    const up = right.set(0, who ? 1 : 0.62, 0).addScaledVector(back, who ? 0.25 : 0.78).normalize();
+    this.look.lookAt(dir, this.v2.set(0, 0, 0), up);
+    this.qt.setFromRotationMatrix(this.look);
+    if (this.still || o.userData.set === undefined) { o.quaternion.copy(this.qt); o.userData.set = 1; } else o.quaternion.slerp(this.qt, 1 - Math.exp(-dt * 5));
+    o.scale.setScalar(size * (who ? 1 : 1.05));
+    return { speed: Math.min(1, Math.hypot(m.vx, m.vy)), size };
   }
 
   resize(w: number, h: number) {
@@ -529,13 +617,13 @@ export class House {
   private ray = new THREE.Raycaster();
   pick(x: number, y: number): number {
     this.ray.setFromCamera(new THREE.Vector2(x * 2 - 1, 1 - y * 2), this.cam);
-    const open = this.cats.filter((_, i) => this.rooms[i].open > 0.5).map((c) => c.hit);
+    const open = this.babies.filter((_, i) => this.rooms[i].open > 0.5).map((c) => c.hit);
     const hit = this.ray.intersectObjects(open, false)[0];
     return hit ? hit.object.userData.room : -1;
   }
   click(x: number, y: number) {
     const i = this.pick(x, y);
-    if (i >= 0) { this.cats[i].hop = 1; this.ev.onCat(i); }
+    if (i >= 0) { this.babies[i].hop = 1; this.ev.onTurtle(i); }
   }
 
   /** Draw one frame. s is the scroll position measured in stops. */
@@ -586,13 +674,13 @@ export class House {
         r.tick?.(t, o, clamp(d, -1, 1));
         active.push([i, fin > 0.2 ? 0 : o]);
       }
-      const c = this.cats[i];
+      const c = this.babies[i];
       if (r.group.visible) {
-        c.tail.rotation.y = Math.sin(t * 1.6 + i) * 0.5;
-        c.eyes.scale.y = (t + i * 1.7) % 4.3 < 0.13 ? 0.1 : 1;
-        if (c.hop > 0) c.hop = Math.max(0, c.hop - dt * 1.3);
-        c.g.position.y = r.cat[1] + Math.abs(Math.sin(c.hop * Math.PI * 2)) * 0.5 * c.hop;
-        c.g.rotation.y = r.cat[3] + c.hop * Math.PI * 2;
+        if (c.hop > 0) c.hop = Math.max(0, c.hop - dt * 0.7);
+        const a = t * 0.55 + i, h = c.hop, q = 0.2 + h * 0.35;
+        c.turtle.swim(t * (1.5 + h * 2) + i, 0.4 + h);
+        c.g.position.set(r.nook[0] + Math.cos(a) * q, r.nook[1] + 0.46 + Math.sin(t * 0.9 + i) * 0.07 + Math.sin(h * Math.PI) * 0.6, r.nook[2] + Math.sin(a) * q * 0.7);
+        c.turtle.g.rotation.set(0.12 + h * Math.PI * 4, -a, 0.38);
       }
     });
     active.sort((a, b) => b[1] - a[1]);
@@ -605,28 +693,31 @@ export class House {
       l.position.set(r.x + r.light.at[0], r.y + r.light.at[1], r.light.at[2]);
     });
 
-    /* light and sky */
-    const night = smooth((s - 5.9) / 2.4), k = sky(s);
+    /* light and water */
+    const deep = smooth((s - 2.6) / 4.6), night = smooth((s - 9.5) / 2), k = water(s);
+    sea.time.value = t;
+    sea.color.value.copy(k.c[1]);
+    sea.sun.value = lerp(1.15, 0.5, deep);
+    sea.self.value = lerp(0.1, 0.2, deep) + fin * 0.62;
     this.sun.color.copy(k.c[3]);
     this.sun.intensity = k.sun;
     this.fill.color.copy(k.c[4]);
-    this.fill.groundColor.set("#c98a6a").lerp(new THREE.Color("#4a3a7a"), night);
+    this.fill.groundColor.set("#e2b48a").lerp(this.dusk, deep);
     this.fill.intensity = k.fill;
-    selfLight.value = lerp(0.1, 0.2, night) + fin * 0.62;
-    this.woods.forEach((w) => (w.emissiveIntensity = night * 1.25));
-    this.doorLight.intensity = night * 46;
-    this.lanterns.color.set("#ffc46a").multiplyScalar(0.8 + night * 0.7);
-    this.shops.forEach((m) => m.color.setScalar(lerp(0.72, 1.05, night)));
-    this.skyline.color.copy(k.c[2]).lerp(k.c[1], 0.45).lerp(k.c[0], 0.22 + night * 0.35);
-    this.skylineFar.color.copy(k.c[2]).lerp(k.c[1], 0.45);
-    this.windowsFar.opacity = night * (0.22 + 0.63 * fin);
-    this.cloudMat.emissive.copy(k.c[2]);
-    this.cloudMat.emissiveIntensity = 0.5;
-    this.clouds.forEach((c, i) => { c.visible = night < 0.98; c.scale.setScalar(c.userData.s * (1 - night)); c.position.x = c.userData.x + Math.sin(t * 0.03 + i) * 3; });
-    this.ev.onSky("#" + k.c[0].getHexString(), "#" + k.c[1].getHexString(), "#" + k.c[2].getHexString(), night, s);
+    this.woods.forEach((w) => (w.emissiveIntensity = deep * 1.25));
+    this.doorLight.intensity = deep * 46;
+    this.lanterns.color.set("#ffc46a").multiplyScalar(0.8 + deep * 0.7);
+    this.shops.forEach((m) => m.color.setScalar(lerp(0.72, 1.05, deep)));
+    this.reef.color.copy(k.c[1]).lerp(k.c[2], 0.75);
+    this.reefFar.color.copy(k.c[1]).lerp(k.c[2], 0.35);
+    this.shore.far.color.set("#e8a06c").lerp(this.dusk, night);
+    this.surface.u.uA.value.copy(k.c[0]);
+    this.surface.u.uShine.value = lerp(1, 0.22, night);
+    this.cloudMat.color.set("#ffffff").lerp(this.dusk, night);
+    this.clouds.forEach((c, i) => { c.visible = s < 2; c.position.x = c.userData.x + Math.sin(t * 0.03 + i) * 3; c.scale.setScalar(c.userData.s); });
 
     /* roof life */
-    const up = s < 2.2;
+    const up = s < 1.8;
     this.birds.forEach((b, i) => {
       b.g.visible = up && age > 1.4;
       if (!b.g.visible) return;
@@ -639,6 +730,26 @@ export class House {
     this.cloths.forEach((c, i) => { c.rotation.x = Math.sin(t * 1.5 + i * 0.8) * 0.2 + 0.06; });
 
     this.aim(s);
+    const line = this.float(s, t, night), cy = this.cam.position.y, H = this.view.H, asp = this.w / this.h;
+    const T = this.lead(this.guide.g, this.guideAt, 0, s, t, Math.max(dt, 0.001));
+    this.stroke += dt * (0.8 + T.speed * 1.6);
+    this.guide.swim(this.still ? 1 : this.stroke, T.speed);
+    const D = this.lead(this.diver.g, this.diverAt, 1, s, t, Math.max(dt, 0.001));
+    this.diver.swim(t, deep);
+    this.mouth.set(0, 0, 0.36).applyMatrix4(this.diver.g.matrixWorld);
+    this.others.forEach((o) => {
+      const a = o.o + t * o.v, q = Math.sign(o.v);
+      o.t.g.position.set(Math.cos(a) * o.r, o.y + Math.sin(a * 3) * 0.7, -7 + Math.sin(a) * 3.4);
+      this.part(o.t.g.position, 0.08);
+      o.t.g.rotation.set(0.25, -a + (q < 0 ? Math.PI : 0), q * 0.4);
+      o.t.g.visible = Math.abs(o.y - cy) < H * 0.5 + 3;
+      if (o.t.g.visible) o.t.swim(t + o.o, 0.3);
+    });
+    this.schools.tick(t, cy - H * 0.55, cy + H * 0.55, this.part);
+    this.jellies.tick(t, smooth((s - 6) / 2), this.part);
+    this.rays.tick(t, lerp(0.75, 0.14, deep) * (1 - night * 0.5));
+    this.bubbles.tick(t, cy, H, asp, smooth((s - 5) / 3), this.still ? null : this.mouth, D.size);
+    this.ev.onFrame({ top: "#" + k.c[0].getHexString(), mid: "#" + k.c[1].getHexString(), bottom: "#" + k.c[2].getHexString(), night, line, metres: clamp(LEVEL - cy, 0, 24) * smooth(s * 1.4), s });
     if (shadow || this.frame % 4 === 0) this.r.shadowMap.needsUpdate = true;
     this.r.render(this.scene, this.cam);
     if (this.frame === 1) this.ev.onReady();

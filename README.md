@@ -1,6 +1,6 @@
 # Abdulaziz Al-Fadhli
 
-A portfolio built as a Jeddah tower house. Every project has its own room behind a carved wooden window, and scrolling rides down the front of the building from morning to night.
+A portfolio built as a dive in the Red Sea. A Jeddah tower house stands on the reef, every project has its own room behind a carved wooden window, and scrolling takes you from the surface to the sea floor with a sea turtle for a guide.
 
 Live at https://portfolio-hurb.vercel.app
 
@@ -16,7 +16,8 @@ npm run dev
 ## Where things are
 
 - `src/data.ts`: every word about the projects, the timeline and the links. Start here to change content.
-- `src/scene/house.ts`: the building, sky, camera and light.
+- `src/scene/house.ts`: the building, water colours, camera and light.
+- `src/scene/sea.ts`: turtles, diver, fish, coral, jellyfish, the surface and the boat.
 - `src/scene/rooms.ts`: the ten room interiors, in the same order as `PROJECTS`.
 - `src/ui/`: header, page transition, project pages and the small demos inside them.
 - `public/media/`: screenshots and film clips.
