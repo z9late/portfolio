@@ -79,8 +79,8 @@ export const PROJECTS: Project[] = [
     when: "2026",
     line: "It answers customers from the documents a business already keeps in Google Drive, and hands over to a person when the answer isn't there.",
     facts: [
-      ["30 min", "until an edited doc reaches the bot"],
-      ["8", "file types read"],
+      ["Every 30 min", "it re-reads the documents, by default"],
+      ["5", "kinds of file read: Docs, Sheets, Slides, PDFs and text"],
       ["Hands off", "when it doesn't know"],
     ],
     problem:
