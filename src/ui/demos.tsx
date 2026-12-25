@@ -1,5 +1,5 @@
 import { useEffect, useMemo, useRef, useState, type ComponentType } from "react";
-import { rng } from "../sheets/random";
+import { rng } from "../world/random";
 
 /* ---------------- reports: find the dead stock ---------------- */
 const NAMES = ["Elbow 20 mm", "Tee 25 mm", "Drain cap", "Pipe 32 mm", "Union 40 mm", "Valve 20 mm", "Clamp 63 mm", "Pipe 110 mm", "Reducer 50", "Socket 25", "Bend 75 mm", "Gasket set"];

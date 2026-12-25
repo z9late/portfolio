@@ -1,4 +1,4 @@
-/** Seeded random so the house is identical on every visit. */
+/** Seeded random so the scenes are identical on every visit. */
 export function rng(seed: number) {
   let s = seed >>> 0;
   return () => {

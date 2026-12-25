@@ -1,6 +1,6 @@
 import { useCallback, useEffect, useRef, useState, type ReactNode } from "react";
 import Lenis from "lenis";
-import type { Sheets } from "./sheets/sheets";
+import type { World } from "./world/world";
 import { LINKS, MORE, PROJECTS, TIMELINE } from "./data";
 import { ProjectPage } from "./ui/ProjectPage";
 import { Header } from "./ui/Header";
@@ -15,14 +15,15 @@ const stopOf = (project: number) => project + 3;
 
 export default function App() {
   const canvas = useRef<HTMLCanvasElement>(null);
-  const sheets = useRef<Sheets | null>(null);
+  const world = useRef<World | null>(null);
   const lenis = useRef<Lenis | null>(null);
   const [scene, setScene] = useState<"loading" | "ready" | "none">("loading");
   const [stop, setStop] = useState(0);
   const [want, setWant] = useState(fromHash);
   // the page stays mounted while it slides away
   const [shown, setShown] = useState(want);
-  const covered = useRef(want >= 0);
+  /** A project page has scrolled over the whole view, so the desert can rest. */
+  const covered = useRef(false);
 
   /* ---- scroll drives the sheets ---- */
   useEffect(() => {
@@ -30,7 +31,7 @@ export default function App() {
     let raf = 0, dead = false, lastStop = -1, mids: number[] = [];
     if (!still) {
       lenis.current = new Lenis({ autoRaf: false, lerp: 0.12 });
-      if (covered.current) lenis.current.stop();
+      if (fromHash() >= 0) lenis.current.stop();
     }
     const measure = () => {
       mids = [...document.querySelectorAll<HTMLElement>("[data-stop]")].map((s) => {
@@ -39,7 +40,7 @@ export default function App() {
       });
       mids[0] = 0;
       mids[mids.length - 1] = Math.min(mids[mids.length - 1], document.documentElement.scrollHeight - innerHeight);
-      sheets.current?.resize(c.clientWidth, c.clientHeight);
+      world.current?.resize(c.clientWidth, c.clientHeight);
     };
     const position = () => {
       let i = 0;
@@ -52,40 +53,57 @@ export default function App() {
     addEventListener("resize", measure);
     document.fonts.ready.then(measure);
 
-    const about = document.getElementById("about")!;
+    let drawn = -1, fresh = 0;
     const loop = (ms: number) => {
       if (dead) return;
       raf = requestAnimationFrame(loop);
       lenis.current?.raf(ms);
       const s = position(), n = Math.round(s);
       if (n !== lastStop) { lastStop = n; setStop(n); }
-      const r = about.getBoundingClientRect();
-      if (sheets.current && !covered.current && !(r.top <= 0 && r.bottom >= innerHeight)) sheets.current.render(s, ms / 1000);
+      if (!world.current || covered.current) return;
+      // with reduced motion nothing moves by itself, so a still view is drawn only when it changes
+      if (still) { if (s !== drawn) fresh = 40; drawn = s; if (fresh-- <= 0) return; }
+      world.current.render(s, ms / 1000);
     };
     raf = requestAnimationFrame(loop);
 
     // the prints use the site's typeface, so wait for it
-    Promise.all(["500", "650"].map((w) => document.fonts.load(`${w} 40px "Mona Sans Variable"`))).catch(() => {}).then(() => import("./sheets/sheets")).then(({ Sheets }) => {
+    Promise.all(["500", "650"].map((w) => document.fonts.load(`${w} 40px "Mona Sans Variable"`))).catch(() => {}).then(() => import("./world/world")).then(({ World }) => {
       if (dead) return;
-      sheets.current = new Sheets(c, still);
-      measure();
-      sheets.current.render(position(), performance.now() / 1000);
+      const w = new World(c, still, () => { world.current = null; setScene("none"); setTimeout(() => w.dispose()); });
+      return w.warm(position()).then(() => w);
+    }).then((w) => {
+      if (!w) return;
+      if (dead) { w.dispose(); return; }
+      world.current = w;
+      if (fromHash() >= 0) w.focus = 1;
+      w.resize(c.clientWidth, c.clientHeight);
+      world.current.render(position(), performance.now() / 1000);
       setScene("ready");
-    }).catch(() => setScene("none"));
+      if (import.meta.env.DEV) Object.assign(window, { world: world.current, hold: () => cancelAnimationFrame(raf), stepStop: setStop });
+    }).catch((e) => { console.warn("3D is off:", e); setScene("none"); });
 
     const move = (e: PointerEvent) => {
-      if (e.pointerType === "mouse") sheets.current?.pointer((e.clientX / innerWidth) * 2 - 1, (e.clientY / innerHeight) * 2 - 1);
+      world.current?.point((e.clientX / innerWidth) * 2 - 1, 1 - (e.clientY / innerHeight) * 2);
     };
+    const off = () => world.current?.point(0, 0, false);
+    const touch = (e: TouchEvent) => { const t = e.touches[0]; if (t) world.current?.point((t.clientX / innerWidth) * 2 - 1, 1 - (t.clientY / innerHeight) * 2); };
     addEventListener("pointermove", move, { passive: true });
+    document.documentElement.addEventListener("pointerleave", off);
+    addEventListener("touchmove", touch, { passive: true });
+    addEventListener("touchend", off);
     return () => {
       dead = true;
       cancelAnimationFrame(raf);
       ro.disconnect();
       removeEventListener("resize", measure);
       removeEventListener("pointermove", move);
+      document.documentElement.removeEventListener("pointerleave", off);
+      removeEventListener("touchmove", touch);
+      removeEventListener("touchend", off);
       lenis.current?.destroy();
-      sheets.current?.dispose();
-      sheets.current = null;
+      world.current?.dispose();
+      world.current = null;
     };
   }, []);
 
@@ -111,14 +129,17 @@ export default function App() {
       setShown(want);
       lenis.current?.stop();
       // once the page covers the screen, wait behind it at the same project
-      const id = setTimeout(() => { covered.current = true; goTo(stopOf(want), true); }, covered.current || reduced() ? 0 : 620);
-      return () => clearTimeout(id);
+      covered.current = false;
+      if (world.current) world.current.focus = 1;
+      goTo(stopOf(want), true);
+      return;
     }
+    if (world.current) world.current.focus = 0;
     covered.current = false;
     lenis.current?.start();
     const id = setTimeout(() => setShown(-1), reduced() ? 0 : 520);
     return () => clearTimeout(id);
-  }, [want, goTo]);
+  }, [want, goTo, scene]);
   const last = useRef(want);
   useEffect(() => {
     if (want < 0 && last.current >= 0) document.querySelector<HTMLElement>(`[data-open="${PROJECTS[last.current].id}"]`)?.focus({ preventScroll: true });
@@ -160,6 +181,7 @@ export default function App() {
                   <button className="btn quiet" onClick={() => goTo("#contact")}>Contact me</button>
                 </div>
               </div>
+              <p className="hint">Move your pointer. The mirrors follow it.</p>
             </div>
           </section>
 
@@ -167,11 +189,11 @@ export default function App() {
             {step(1, "sap-1", <>
               <h2>122 reports, made by hand</h2>
               <p>Sales, warehousing, HR, production and finance at an industrial group each kept their own. Many were typed from paper or messages, every day.</p>
-              <p>I mapped every one of them.</p>
+              <p>I mapped every one of them. Here each report is a mirror, and every mirror points its own way.</p>
             </>)}
             {step(2, "sap-2", <>
               <h2>All of HR on one page</h2>
-              <p>One finished page answers what used to take 12 or 13 separate reports, and each role sees only its own part.</p>
+              <p>Thirteen mirrors, one picture. This finished page answers what used to take 12 or 13 separate reports, and each role sees only its own part.</p>
               <p className="small">The figures shown are examples, not company data.</p>
             </>)}
             {step(3, "sap-3", <>
@@ -234,7 +256,7 @@ export default function App() {
           </section>
         </main>
       </div>
-      {shown >= 0 && <ProjectPage key={shown} index={shown} leaving={want < 0} onClose={close} />}
+      {shown >= 0 && <ProjectPage key={shown} index={shown} leaving={want < 0} onClose={close} onScroll={(y) => { covered.current = y > innerHeight * 1.02; }} />}
     </div>
   );
 }

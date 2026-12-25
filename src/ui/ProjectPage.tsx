@@ -2,7 +2,7 @@ import { useEffect, useRef } from "react";
 import { PROJECTS, type Shot } from "../data";
 import { DEMOS } from "./demos";
 
-export function ProjectPage({ index, leaving, onClose }: { index: number; leaving: boolean; onClose: () => void }) {
+export function ProjectPage({ index, leaving, onClose, onScroll }: { index: number; leaving: boolean; onClose: () => void; onScroll: (y: number) => void }) {
   const p = PROJECTS[index], next = PROJECTS[(index + 1) % PROJECTS.length];
   const box = useRef<HTMLDivElement>(null);
   const Demo = DEMOS[p.id];
@@ -15,16 +15,19 @@ export function ProjectPage({ index, leaving, onClose }: { index: number; leavin
     return () => { document.title = title; removeEventListener("keydown", key); };
   }, [p, onClose]);
   return (
-    <div ref={box} className={`project ${leaving ? "leaving" : ""}`} role="dialog" aria-modal="true" aria-label={p.title} tabIndex={-1}>
+    <div ref={box} className={`project ${leaving ? "leaving" : ""}`} role="dialog" aria-modal="true" aria-label={p.title} tabIndex={-1} onScroll={(e) => onScroll(e.currentTarget.scrollTop)}>
       <div className="p-bar">
         <button className="btn" onClick={onClose}>Close</button>
       </div>
-      <header className="p-head wrap">
+      <header className="p-head">
+        <div className="wrap">
         <h1>{p.title}</h1>
         <p className="p-kind">{p.kind}, {p.when}</p>
         <p className="p-line">{p.line}</p>
         {p.links.length > 0 && <div className="row">{p.links.map((l, i) => <a key={l.href} className={`btn ${i ? "quiet" : ""}`} href={l.href} target="_blank" rel="noreferrer">{l.label}</a>)}</div>}
+        </div>
       </header>
+      <div className="p-main">
 
       {p.shots.length > 0 && <Gallery shots={p.shots} />}
       {Demo && <div className="wrap"><Demo /></div>}
@@ -46,6 +49,7 @@ export function ProjectPage({ index, leaving, onClose }: { index: number; leavin
       <a className="p-next" href={`#/${next.id}`}>
         <span className="wrap"><small>Next project</small><b>{next.title}</b></span>
       </a>
+      </div>
     </div>
   );
 }

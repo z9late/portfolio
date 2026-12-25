@@ -3,6 +3,9 @@ import { PROJECTS } from "../data";
 
 const GROUPS = [...new Set(PROJECTS.map((p) => p.group))];
 
+/** Stops on the page: the hero, three for the reports, one for each other project, about and contact. */
+const STOPS = PROJECTS.length + 5;
+
 export function Header({ stop, goTo }: { stop: number; goTo: (s: string | number) => void }) {
   const [open, setOpen] = useState(false);
   const box = useRef<HTMLDivElement>(null);
@@ -18,7 +21,7 @@ export function Header({ stop, goTo }: { stop: number; goTo: (s: string | number
   const jump = (s: string | number) => { setOpen(false); goTo(s); };
   const now = stop >= 1 && stop <= 3 ? 0 : stop - 3;
   return (
-    <header className={`top ${stop === 0 ? "at-top" : ""}`}>
+    <header className={`top ${stop === 0 ? "at-top" : ""} ${stop === STOPS - 2 ? "reading" : ""}`}>
       <button className="me" onClick={() => jump(0)} aria-label="Abdulaziz Al-Fadhli, back to the top">Abdulaziz Al-Fadhli</button>
       <nav aria-label="Main">
         <div ref={box}>
