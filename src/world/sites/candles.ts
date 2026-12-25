@@ -6,7 +6,8 @@ import type { Builder } from "./index";
 
 /** A price chart standing in the desert: brass for a rise, basalt for a fall, a pane of light where a gap is still open. Prices are made up. */
 export const candles: Builder = ({ group, ground }) => {
-  const N = 34, STEP = 1.32, r = rng(23), M = new THREE.Matrix4();
+  // the first candles set the price but are not built: that side belongs to the words
+  const N = 34, FIRST = 9, STEP = 1.32, r = rng(23), M = new THREE.Matrix4();
   const list: { x: number; z: number; o: number; c: number; h: number; l: number }[] = [];
   let p = 3.2;
   for (let i = 0; i < N; i++) {
@@ -22,15 +23,15 @@ export const candles: Builder = ({ group, ground }) => {
   // brushed grain runs across the brass
   const brass = lit(surface({ ...o, color: 0xc98d45, rough: 0.3, metal: 1, wear: 0.3, surface: `roughnessFactor += (texture2D(tRipple, vec2(vW.x * .02, vW.y * 2.1)).a - .5) * .35; totalEmissiveRadiance += vec3(1., .52, .18) * vG * 2.6;` }));
   const stone = lit(surface({ ...o, color: 0x17181b, rough: 0.24, wear: 0.7, surface: `totalEmissiveRadiance += vec3(.32, .5, 1.) * vG * .55;` }));
-  const up = list.map((c, i) => ({ c, i })).filter(({ c }) => c.c >= c.o), dn = list.map((c, i) => ({ c, i })).filter(({ c }) => c.c < c.o);
+  const up = list.map((c, i) => ({ c, i })).filter(({ c, i }) => i >= FIRST && c.c >= c.o), dn = list.map((c, i) => ({ c, i })).filter(({ c, i }) => i >= FIRST && c.c < c.o);
   const make = (set: typeof up, m: THREE.Material) => {
     const g = body.clone(), a = new THREE.InstancedBufferAttribute(new Float32Array(set.length), 1); g.setAttribute("aGlow", a);
     const b = many(g, m, set.length); group.add(b);
     return { set, a, b };
   };
   const A = make(up, brass), B = make(dn, stone);
-  const wick = many(new THREE.CylinderGeometry(0.055, 0.055, 1, 12), surface({ color: 0x55504a, rough: 0.4, metal: 0.9, wear: 0.3, dust: 0.3 }), N);
-  list.forEach((c, i) => { const y0 = ground(c.x, c.z) - 0.6; wick.setMatrixAt(i, M.compose(new THREE.Vector3(c.x, (y0 + c.h) / 2, c.z), new THREE.Quaternion(), new THREE.Vector3(1, c.h - y0, 1))); });
+  const wick = many(new THREE.CylinderGeometry(0.055, 0.055, 1, 12), surface({ color: 0x55504a, rough: 0.4, metal: 0.9, wear: 0.3, dust: 0.3 }), N - FIRST);
+  list.slice(FIRST).forEach((c, i) => { const y0 = ground(c.x, c.z) - 0.6; wick.setMatrixAt(i, M.compose(new THREE.Vector3(c.x, (y0 + c.h) / 2, c.z), new THREE.Quaternion(), new THREE.Vector3(1, c.h - y0, 1))); });
   group.add(wick);
   /* open gaps */
   const pane = surface({ color: 0xffa95a, rough: 0.05, wear: 0, dust: 0, opacity: 0.2, glow: 0xff8a34, glowPower: 0.55, side: THREE.DoubleSide, surface: `vec2 ed = abs(vO.xy) * 2.; float rim = smoothstep(.93, 1., max(ed.x, ed.y)); diffuseColor.a = .16 + rim * .5; totalEmissiveRadiance *= 1. + rim * 3.;` });

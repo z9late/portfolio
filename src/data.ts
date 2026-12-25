@@ -153,7 +153,7 @@ export const PROJECTS: Project[] = [
   {
     id: "pipes",
     group: "Websites",
-    title: "The see-through villa",
+    title: "The see\u2060-\u2060through villa",
     kind: "Website concept for a pipe maker",
     when: "2026",
     line: "Pipes are hidden once a house is finished. This concept lifts a villa open to show each pipe system where it really runs.",

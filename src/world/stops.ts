@@ -21,7 +21,7 @@ export const STOPS: Stop[] = [
   { site: "field", hour: "first", sun: [27, 8], eye: [-4, 10, 66], at: [0, 8.6, 0], fov: 38, drift: [3, 2, -9], back: 1.45, low: -2.4 },
   { site: "field", hour: "early", sun: [62, 15], eye: [-13, 5.2, 41], at: [0, 5.5, 4], fov: 42, drift: [5, .6, -5], back: 1.35, low: 0 },
   { site: "field", hour: "early", sun: [118, 21], eye: [-1.5, 6.6, 47], at: [0, 6.2, 22], fov: 38, drift: [2, .2, -2], back: 2.0, low: 1 },
-  { site: "field", hour: "morning", sun: [70, 27], eye: [-1, 7.4, 57], at: [0, 10, 18], fov: 44, drift: [1.5, .4, -3], back: 1.75, low: 1.5 },
+  { site: "field", hour: "morning", sun: [70, 27], eye: [-1.6, 7.4, 63], at: [-.8, 10, 18], fov: 44, drift: [1.5, .4, -3], back: 1.6, low: 1.5 },
   { site: "plant", hour: "morning", sun: [108, 30], eye: [-9, 18, 33], at: [.8, .6, 0], fov: 38, drift: [5, -1, -3], back: 1.75, low: 1 },
   { site: "chat", hour: "late", sun: [128, 17], eye: [-3, 3.4, 30], at: [-1, 4.9, 0], fov: 46, drift: [6, .3, -3], back: 1.95, low: 1 },
   { site: "home", hour: "late", sun: [112, 21], eye: [-15, 5.4, 22], at: [0, 3.7, 0], fov: 38, drift: [5, .5, -2], back: 1.45, low: -1 },
